@@ -21,7 +21,9 @@ use staged::Staged;
 
 pub use staged::start_staged;
 
-const RELEASES: &str = "https://api.github.com/repos/sonorahq/sonora/releases";
+/// This fork updates only from its own releases, which carry its own features, never from
+/// upstream's.
+const RELEASES: &str = "https://api.github.com/repos/daschinmoy21/sonora/releases";
 const SUMS: &str = "SHA256SUMS";
 /// The tag of the one nightly prerelease. The older `nightly` release is immutable and frozen, so
 /// its tag can never be reused.
@@ -43,7 +45,7 @@ static STAGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const AGENT: &str = concat!(
     "sonora/",
     env!("CARGO_PKG_VERSION"),
-    " (https://github.com/sonorahq/sonora)"
+    " (https://github.com/daschinmoy21/sonora)"
 );
 
 /// The builds Sonora updates to. Stable follows tagged releases, and Nightly follows the build
@@ -772,7 +774,8 @@ fn wanted(channel: Channel, offered: &str) -> bool {
 }
 
 /// Splits a version into its release numbers and, for a nightly label such as
-/// `0.44.2-nightly.20261026`, the date it was built. A stable version has 0 for the date.
+/// `0.44.2-nightly.20261026`, the date it was built, or for a fork release such as
+/// `0.51.0-fork.2`, its number. A plain stable version has 0 there.
 fn ordered(version: &str) -> Option<(u64, u64, u64, u64)> {
     let (core, rest) = version
         .trim()
@@ -781,7 +784,21 @@ fn ordered(version: &str) -> Option<(u64, u64, u64, u64)> {
     let mut parts = core.split('.').map(|part| part.parse::<u64>().ok());
     let date = rest
         .strip_prefix("nightly.")
+        .or_else(|| rest.strip_prefix("fork."))
         .and_then(|date| date.parse().ok())
         .unwrap_or(0);
     Some((parts.next()??, parts.next()??, parts.next()??, date))
+}
+
+#[cfg(test)]
+mod fork_tests {
+    use super::ordered;
+
+    #[test]
+    fn fork_releases_order_after_the_release_they_build_on() {
+        assert!(ordered("0.51.0-fork.2") > ordered("0.51.0-fork.1"));
+        assert!(ordered("0.51.0-fork.1") > ordered("0.51.0"));
+        assert!(ordered("0.52.0-fork.1") > ordered("0.51.0-fork.9"));
+        assert_eq!(ordered("0.51.0-fork.1"), ordered("0.51.0-fork.1"));
+    }
 }

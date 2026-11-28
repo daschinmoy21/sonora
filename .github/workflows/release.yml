@@ -115,6 +115,10 @@ jobs:
           set -euo pipefail
           if [ -n "$NIGHTLY" ]; then
             export SONORA_VERSION="$NIGHTLY" SONORA_CHANNEL=nightly SONORA_COMMIT="$GITHUB_SHA"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # A fork tag such as v0.51.0-fork.1 is newer than the Cargo version the binary would
+            # otherwise report, which would make it offer itself as an update.
+            export SONORA_VERSION="${GITHUB_REF_NAME#v}"
           fi
           cargo build --release --locked --package sonora --target "$TARGET"
 
@@ -374,7 +378,7 @@ jobs:
           done
 
           sed \
-            "s/@VERSION@/$NUMBER/g" \
+            "s/@VERSION@/${NUMBER%%-*}/g" \
             assets/macos/Info.plist \
             > Sonora.app/Contents/Info.plist
 
@@ -760,7 +764,7 @@ jobs:
   # A nightly skips the Flatpak, since the one repository it publishes to is the stable channel.
   flatpak:
     name: "Flatpak (${{ matrix.variant.arch }})"
-    if: ${{ !inputs.nightly }}
+    if: ${{ github.repository == 'sonorahq/sonora' && (!inputs.nightly) }}
     strategy:
       fail-fast: false
       matrix:
@@ -815,7 +819,7 @@ jobs:
 
   flatpak-repo:
     needs: flatpak
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'sonorahq/sonora' && (startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -907,7 +911,10 @@ jobs:
 
   release:
     needs: [build, windows, bundle, appimage, flatpak, flatpak-repo]
-    if: startsWith(github.ref, 'refs/tags/')
+    # The fork skips the Flatpak jobs, so a skipped need must not skip the release with it.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/') &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -936,13 +943,19 @@ jobs:
           set -euo pipefail
           gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
             -f tag_name="$TAG" --jq .body > notes.md
-          printf '\n[Code signing policy](https://github.com/%s#code-signing-policy)\n' "$GITHUB_REPOSITORY" >> notes.md
+          if [ "$GITHUB_REPOSITORY" = sonorahq/sonora ]; then
+            printf '\n[Code signing policy](https://github.com/%s#code-signing-policy)\n' "$GITHUB_REPOSITORY" >> notes.md
+          else
+            printf '\nUnsigned builds of this fork. On macOS, right-click Sonora and choose Open the first time, or run `xattr -dr com.apple.quarantine /Applications/Sonora.app`.\n' >> notes.md
+          fi
 
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           files: dist/*
           body_path: notes.md
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # A fork release is the fork's stable build, so the in-app updater, which reads the
+          # latest non-prerelease, finds it.
+          prerelease: ${{ contains(github.ref_name, '-') && !contains(github.ref_name, '-fork.') }}
           fail_on_unmatched_files: true
 
   # The nightly prerelease is one release, tagged `nightly-build`, whose assets every nightly
@@ -952,7 +965,7 @@ jobs:
   # release freezes its tag and assets and retires the tag name for good, as it did to `nightly`.
   nightly:
     needs: [build, windows, bundle, appimage]
-    if: ${{ inputs.nightly }}
+    if: ${{ github.repository == 'sonorahq/sonora' && (inputs.nightly) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1033,7 +1046,7 @@ jobs:
   # stable channel, to it.
   nix-stable:
     needs: release
-    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+    if: github.repository == 'sonorahq/sonora' && (startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-'))
     permissions:
       contents: write
     uses: ./.github/workflows/nix.yml
@@ -1048,7 +1061,7 @@ jobs:
   # more than its caller grants, even for a job that never runs.
   nix-nightly:
     needs: nightly
-    if: ${{ inputs.nightly }}
+    if: ${{ github.repository == 'sonorahq/sonora' && (inputs.nightly) }}
     permissions:
       contents: write
     uses: ./.github/workflows/nix.yml
@@ -1059,7 +1072,7 @@ jobs:
 
   announce:
     needs: release
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'sonorahq/sonora' && (startsWith(github.ref, 'refs/tags/'))
     uses: ./.github/workflows/announce.yml
     secrets: inherit
     with:
@@ -1068,7 +1081,7 @@ jobs:
   # Refreshes nightly from the published executables when main still matches the release.
   refresh-nightly:
     needs: release
-    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+    if: github.repository == 'sonorahq/sonora' && (startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-'))
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -1084,7 +1097,7 @@ jobs:
   # pushes sonora-nightly-bin with, since one AUR account maintains both.
   aur:
     needs: release
-    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+    if: github.repository == 'sonorahq/sonora' && (startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-'))
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     defaults:

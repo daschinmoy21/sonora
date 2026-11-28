@@ -50,6 +50,14 @@ Stream from your favorite services and play local files — all in one **native*
     </sub>
 </div>
 
+> [!NOTE]
+> **This is a personal fork** ([daschinmoy21/sonora](https://github.com/daschinmoy21/sonora)) with two additions:
+>
+> - **Multi-source playback.** Rank accounts under Settings → Playback → Playback sources (for example Navidrome, then local files). A track picked on the service you browse plays from the first source that holds the same recording, matched by ISRC or by title, artist and length, and from the service's own stream otherwise. The player shows "from …" while a source plays it.
+> - **Soulseek through your own [slskd](https://github.com/slskd/slskd).** Sign in under Settings → Integrations → Soulseek, then search and download from the Soulseek page or "Get from Soulseek" on a song or album. Point slskd's downloads at the folder your Navidrome reads: Sonora asks Navidrome to rescan when a download lands, and the track then plays from it.
+>
+> Fork releases are tagged `vX.Y.Z-fork.N`, are unsigned, and update only from this fork.
+
 > [!IMPORTANT]
 > **Sonora is not a piracy tool.**
 >
