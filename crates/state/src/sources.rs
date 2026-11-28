@@ -277,6 +277,17 @@ impl Sources {
         self.router.lanes()
     }
 
+    /// The name of the source track `id` plays from, when a source rather than its own
+    /// provider serves it.
+    pub fn serving(&self, id: &str) -> Option<&'static str> {
+        self.router.route_of(id).map(|route| route.name)
+    }
+
+    /// Whether source `slug` is signed in and being asked, as opposed to ranked but not open.
+    pub fn is_open(&self, slug: &str) -> bool {
+        self.router.lanes().iter().any(|lane| lane.slug == slug)
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let wanted = self.settings.read(cx).playback_sources().to_vec();
         let browsing = self.session.read(cx).provider_slug();
