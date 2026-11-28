@@ -39,15 +39,18 @@ pub enum NavEntry {
     Playlists,
     History,
     Settings,
+    /// The Soulseek page, which the sidebar lists only once slskd is set up.
+    Soulseek,
     Pins,
 }
 
 impl NavEntry {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Home,
         Self::Search,
         Self::History,
         Self::Settings,
+        Self::Soulseek,
         Self::Songs,
         Self::Albums,
         Self::Artists,
@@ -65,6 +68,7 @@ impl NavEntry {
             Self::Playlists => "playlists",
             Self::History => "history",
             Self::Settings => "settings",
+            Self::Soulseek => "soulseek",
             Self::Pins => "sidebar-pins",
         }
     }
@@ -79,6 +83,7 @@ impl NavEntry {
             Self::Playlists => "nav-playlists",
             Self::History => "nav-history",
             Self::Settings => "nav-settings",
+            Self::Soulseek => "nav-soulseek",
             Self::Pins => "nav-pinned",
         }
     }
@@ -157,7 +162,7 @@ impl Screen {
     }
 }
 
-/// One page of settings. The first thirteen are sections of the six tabs, each tab showing its sections
+/// One page of settings. The first fourteen are sections of the six tabs, each tab showing its sections
 /// one after another on one scrolling page, and the last three are drill-ins that open from a row
 /// on their parent page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,6 +178,7 @@ pub enum SettingsPage {
     Storage,
     Discord,
     Scrobbling,
+    Soulseek,
     About,
     Keybinds,
     LyricsSources,
@@ -182,7 +188,7 @@ pub enum SettingsPage {
 
 impl SettingsPage {
     /// Every page, the sections first and the drill-ins after them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Providers,
         Self::General,
         Self::Appearance,
@@ -194,6 +200,7 @@ impl SettingsPage {
         Self::Storage,
         Self::Discord,
         Self::Scrobbling,
+        Self::Soulseek,
         Self::About,
         Self::Keybinds,
         Self::LyricsSources,
@@ -214,6 +221,7 @@ impl SettingsPage {
             Self::Storage => "storage",
             Self::Discord => "discord",
             Self::Scrobbling => "scrobbling",
+            Self::Soulseek => "soulseek",
             Self::About => "about",
             Self::Keybinds => "keybinds",
             Self::LyricsSources => "lyrics-sources",
@@ -236,6 +244,7 @@ impl SettingsPage {
             Self::Storage => "settings-page-storage",
             Self::Discord => "settings-page-discord",
             Self::Scrobbling => "settings-page-scrobbling",
+            Self::Soulseek => "settings-page-soulseek",
             Self::About => "settings-page-about",
             Self::Keybinds => "settings-page-keybinds",
             Self::LyricsSources => "settings-lyrics-sources",
@@ -266,7 +275,7 @@ impl SettingsPage {
             Self::Appearance | Self::PlayerBar | Self::NowPlaying => SettingsTab::Appearance,
             Self::Lyrics | Self::LyricsSources => SettingsTab::Lyrics,
             Self::Playback | Self::Sound | Self::Storage => SettingsTab::Playback,
-            Self::Discord | Self::Scrobbling => SettingsTab::Integrations,
+            Self::Discord | Self::Scrobbling | Self::Soulseek => SettingsTab::Integrations,
             Self::Keybinds => SettingsTab::Keybinds,
         }
     }
@@ -349,7 +358,11 @@ impl SettingsTab {
                 SettingsPage::Sound,
                 SettingsPage::Storage,
             ],
-            Self::Integrations => &[SettingsPage::Discord, SettingsPage::Scrobbling],
+            Self::Integrations => &[
+                SettingsPage::Discord,
+                SettingsPage::Scrobbling,
+                SettingsPage::Soulseek,
+            ],
             Self::Keybinds => &[SettingsPage::Keybinds],
         }
     }
@@ -375,6 +388,8 @@ pub enum Destination {
     Settings(SettingsPage),
     /// The equalizer's own settings page, opened from Sound.
     Equalizer,
+    /// Searching Soulseek through the listener's slskd, and the downloads it is making.
+    Soulseek,
     Fullscreen,
 }
 
@@ -429,6 +444,7 @@ impl Destination {
             Destination::Search
                 | Destination::Settings(_)
                 | Destination::Equalizer
+                | Destination::Soulseek
                 | Destination::Fullscreen
         )
     }

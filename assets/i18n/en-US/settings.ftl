@@ -34,6 +34,7 @@ settings-page-sound = Sound
 settings-page-storage = Storage
 settings-page-discord = Discord
 settings-page-scrobbling = Scrobbling
+settings-page-soulseek = Soulseek
 settings-page-general = General
 settings-page-about = About
 settings-tab-integrations = Integrations
@@ -619,3 +620,17 @@ settings-downloading = Downloading…
 settings-installing = Installing…
 
 settings-space-used = Space used
+
+# soulseek
+settings-soulseek = slskd
+settings-soulseek-detail = Your own slskd, which downloads from Soulseek into the folder your music server reads
+settings-soulseek-server-hint = https://slskd.example.org
+settings-soulseek-server-detail = Where slskd's web interface answers, such as https://slskd.example.org or 127.0.0.1:5030
+settings-soulseek-connect = Connect
+settings-soulseek-forget = Forget
+settings-soulseek-open = Open Soulseek
+settings-soulseek-signed-in = { $username } on { $server }
+settings-soulseek-status = { $account } · { $status }
+settings-soulseek-ready = Connected to Soulseek
+settings-soulseek-automatic = Download the best match without asking
+settings-soulseek-automatic-detail = Get from Soulseek downloads the best folder holding the song at once, and shows the results only when none plainly does

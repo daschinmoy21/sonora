@@ -198,3 +198,56 @@ tags-composer = Composer
 tags-publisher = Publisher
 tags-isrc = ISRC
 tags-comment = Comment
+
+# soulseek
+soulseek-subtitle = Search Soulseek through your slskd. Downloads land in your library and play from your server once it has scanned them.
+soulseek-search-hint = Artist and album
+soulseek-search = Search
+soulseek-searching = Searching Soulseek for “{ $text }”…
+soulseek-found =
+    { $count ->
+        [one] { $count } folder for “{ $text }”
+       *[other] { $count } folders for “{ $text }”
+    }
+soulseek-views = Soulseek views
+soulseek-tab-results = Results
+soulseek-tab-downloads = Downloads
+soulseek-tab-downloads-count = Downloads ({ $count })
+soulseek-failed = The search failed: { $error }
+soulseek-empty = Nothing found
+soulseek-empty-detail = Try fewer words. The Soulseek server also silently blocks searches for some artists, so a well-known name can come back empty.
+soulseek-idle = Search for an artist and album
+soulseek-idle-detail = Results are grouped by folder, the best first.
+soulseek-unset = slskd is not set up
+soulseek-unset-detail = Sign in to your slskd in Settings to search Soulseek and download into your library.
+soulseek-open-settings = Open settings
+soulseek-checking = Connecting to slskd…
+soulseek-disconnected = slskd is not connected to the Soulseek network
+soulseek-unreachable = slskd cannot be reached: { $error }
+soulseek-has-song = Has this song
+soulseek-download-folder = Download folder
+soulseek-download-file = Download this file
+soulseek-show-files = Show files
+soulseek-hide-files = Hide files
+soulseek-free-slot = Free slot
+soulseek-queued-peer = { $count } in queue
+soulseek-format-lossless = { $format } { $depth }/{ $rate }
+soulseek-format-plain = { $format }
+soulseek-format-lossy = { $format } { $bitrate }
+soulseek-folder-spoken = { $name } from { $peer }: { $details }
+soulseek-file-spoken = { $title }, { $length }, { $size }
+soulseek-size-kb = { $value } kB
+soulseek-speed-mb = { $value } MB/s
+soulseek-speed-kb = { $value } kB/s
+soulseek-state-queued = Queued
+soulseek-state-downloading = Downloading
+soulseek-state-done = Done
+soulseek-state-failed = Failed
+soulseek-state-cancelled = Cancelled
+soulseek-cancel = Cancel download
+soulseek-clear = Clear from list
+soulseek-clear-ended = Clear finished
+soulseek-group-progress = { $done } of { $total } done
+soulseek-transfer-spoken = { $name }, { $state }
+soulseek-downloads-empty = No downloads
+soulseek-downloads-empty-detail = What you download from Soulseek shows here until you clear it.

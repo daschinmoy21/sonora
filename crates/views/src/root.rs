@@ -10,7 +10,7 @@ use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
     ArtistDetail, Detail, GenreDetails, Genres, HistoryState, Home, Io, Library, LibraryState,
     Network, Playback, Profile, Queue, Reconnected, SYSTEM_FONT, Scan, Search, Session,
-    SessionState, Shelf, SideTab, SongDetail, Sonora,
+    SessionState, Shelf, SideTab, SongDetail, Sonora, SoulseekEvent,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use ui::WindowFrame;
@@ -25,6 +25,7 @@ use crate::chrome::{
 };
 use crate::screens::search::SearchView;
 use crate::screens::settings::SettingsHeader;
+use crate::screens::soulseek::SoulseekView;
 use crate::shared::ambient::{self, Ambient};
 use crate::shared::confirm::Confirm;
 use crate::shared::playlist_editor::PlaylistEditor;
@@ -74,6 +75,7 @@ struct Screens {
     /// The search field and page tabs floating over every settings page.
     settings_header: Entity<SettingsHeader>,
     equalizer: Entity<EqualizerView>,
+    soulseek: Entity<SoulseekView>,
     /// Whether a settings destination was on show after the last move, so the settings view
     /// hears when settings open and close.
     settings_open: bool,
@@ -307,6 +309,16 @@ impl Root {
         let settings_header =
             cx.new(|cx| SettingsHeader::new(settings.clone(), equalizer.clone(), cx));
 
+        let soulseek = cx.new(SoulseekView::new);
+        // a search started from a track's menu asks for the Soulseek page to choose from
+        cx.subscribe(
+            &Sonora::global(cx).soulseek.clone(),
+            |_, _, event: &SoulseekEvent, cx| match event {
+                SoulseekEvent::Show => navigate(Destination::Soulseek, cx),
+            },
+        )
+        .detach();
+
         let song_detail = cx.new(|cx| SongDetail::new(session.clone(), io.clone(), cx));
         let song = cx.new(|cx| SongView::new(song_detail.clone(), playback.clone(), cx));
 
@@ -446,6 +458,7 @@ impl Root {
                 settings,
                 settings_header,
                 equalizer,
+                soulseek,
                 settings_open: false,
             },
             adaptive,
@@ -784,6 +797,7 @@ impl Root {
             Destination::Search
             | Destination::Settings(_)
             | Destination::Equalizer
+            | Destination::Soulseek
             | Destination::Fullscreen => return None,
         })
     }
@@ -834,6 +848,7 @@ impl Root {
             Destination::Search
             | Destination::Settings(_)
             | Destination::Equalizer
+            | Destination::Soulseek
             | Destination::Fullscreen => {}
         }
     }
@@ -1114,6 +1129,7 @@ impl Root {
                 header = Some(self.screens.settings_header.clone().into());
                 self.screens.equalizer.clone().into()
             }
+            Destination::Soulseek => self.screens.soulseek.clone().into(),
             Destination::Settings(_) => {
                 header = Some(self.screens.settings_header.clone().into());
                 self.screens.settings.clone().into()

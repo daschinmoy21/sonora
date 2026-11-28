@@ -22,6 +22,7 @@ menu-go-to-album = Go to album
 menu-go-to-artist = Go to artist
 menu-go-to-playlist = Go to playlist
 menu-view-details = View details
+menu-get-from-soulseek = Get from Soulseek
 menu-copy-link = Copy link
 menu-select-all = Select all
 menu-remove-from-queue = Remove from queue

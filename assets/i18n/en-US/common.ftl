@@ -60,6 +60,7 @@ nav-search = Search
 nav-library = Your Library
 sidebar-library = Library
 nav-settings = Settings
+nav-soulseek = Soulseek
 account-manage = Manage accounts
 account-label-numbered = { $label } ({ $number })
 nav-songs = Songs

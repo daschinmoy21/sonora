@@ -97,7 +97,11 @@ pub use settings::{
 pub use signal::{Change, Equalizing, FLOAT_BITS, Following, Signal, SignalPath};
 pub use soloist::{Soloist, SoloistProblem, SoloistState, SoloistStep, SoloistSwitched};
 pub use song::{SongDetail, SongPageChanged};
-pub use soulseek::{Soulseek, SoulseekEvent, SoulseekSearch, SoulseekStatus};
+pub use soulseek::{
+    Folder as SoulseekFolder, Format as SoulseekFormat, Login as SoulseekLogin,
+    Shared as SoulseekFile, Soulseek, SoulseekEvent, SoulseekSearch, SoulseekStatus,
+    Transfer as SoulseekTransfer, TransferState as SoulseekTransferState,
+};
 pub use sources::{Lane, Route, Router, Sources};
 pub use sponsorblock::SponsorBlock;
 pub use tags::{TagState, Tags};

@@ -45,6 +45,7 @@ mod preview;
 mod rows;
 mod scrobbling;
 mod sessions;
+mod soulseek;
 mod sound;
 mod sources;
 mod storage;
@@ -156,6 +157,14 @@ enum Slot {
     /// Every scrobbling service, as cards.
     Scrobbles,
     ScrobbleProvider,
+    SoulseekServer,
+    SoulseekUsername,
+    SoulseekPassword,
+    /// The button that signs in to slskd with the fields above it.
+    SoulseekConnect,
+    /// The slskd kept, in place of the fields once signed in.
+    SoulseekAccount,
+    SoulseekAutomatic,
     /// The shortcut at this place in `input::shortcuts`.
     Keybind(usize),
     KeybindsReset,
@@ -312,6 +321,10 @@ pub struct SettingsView {
     connect_name: Entity<Input>,
     /// The address of the listener's own Sonora Sessions server.
     sessions_server: Entity<Input>,
+    /// The fields of the slskd sign-in.
+    soulseek_server: Entity<Input>,
+    soulseek_username: Entity<Input>,
+    soulseek_password: Entity<Input>,
     /// The service whose link dialog is open, by slug.
     scrobble_prompt: Option<&'static str>,
     /// The provider whose sign-in choice is up, by slug and name.
@@ -498,6 +511,35 @@ impl SettingsView {
         cx.observe(&sessions_server, |_, _, cx| cx.notify())
             .detach();
 
+        let soulseek = Sonora::global(cx).soulseek.clone();
+        let soulseek_server = cx.new(|cx| {
+            Input::new("settings-soulseek-server-hint", cx)
+                .name("common-server-address")
+                .compact()
+        });
+        let soulseek_username =
+            cx.new(|cx| Input::new("", cx).name("login-username-hint").compact());
+        let soulseek_password = cx.new(|cx| {
+            Input::new("", cx)
+                .name("login-password-hint")
+                .masked()
+                .compact()
+        });
+        if let Some((server, username)) = soulseek.read(cx).account() {
+            let (server, username) = (server.to_owned(), username.to_owned());
+            soulseek_server.update(cx, |input, cx| input.set_text(server, cx));
+            soulseek_username.update(cx, |input, cx| input.set_text(username, cx));
+        }
+        // the password is not kept in the field once slskd has taken it
+        cx.observe(&soulseek, |this: &mut Self, soulseek, cx| {
+            if soulseek.read(cx).account().is_some() {
+                this.soulseek_password
+                    .update(cx, |input, cx| input.set_text("", cx));
+            }
+            this.remeasure(cx);
+        })
+        .detach();
+
         let popovers = Popovers::default();
         let output_picker = cx.new(|cx| OutputPicker::new(outputs.clone(), popovers.clone(), cx));
         let previews = preview::Previews::new(cx);
@@ -559,6 +601,9 @@ impl SettingsView {
             scrobble_second: cx.new(|cx| Input::new("settings-scrobble-secret", cx)),
             connect_name,
             sessions_server,
+            soulseek_server,
+            soulseek_username,
+            soulseek_password,
             scrobble_prompt: None,
             languages,
             typefaces,
@@ -839,6 +884,7 @@ impl SettingsView {
             SettingsPage::Storage => self.storage_groups(cx),
             SettingsPage::Discord => self.discord_groups(cx),
             SettingsPage::Scrobbling => self.scrobbling_groups(cx),
+            SettingsPage::Soulseek => self.soulseek_groups(cx),
             SettingsPage::General => self.general_groups(),
             SettingsPage::About => self.about_groups(),
             SettingsPage::Keybinds => self.keybinds_groups(),
@@ -1293,6 +1339,16 @@ impl SettingsView {
             ),
             Slot::Scrobbles => self.scrobbles_meta(cx),
             Slot::ScrobbleProvider => self.scrobble_provider_meta(cx)?,
+            Slot::SoulseekServer => (t!("common-server-address"), t!("settings-soulseek-detail")),
+            Slot::SoulseekUsername => (t!("login-username-hint"), t!("settings-soulseek-detail")),
+            Slot::SoulseekPassword => (t!("login-password-hint"), t!("settings-soulseek-detail")),
+            Slot::SoulseekConnect | Slot::SoulseekAccount => {
+                (t!("settings-soulseek"), t!("settings-soulseek-detail"))
+            }
+            Slot::SoulseekAutomatic => (
+                t!("settings-soulseek-automatic"),
+                t!("settings-soulseek-automatic-detail"),
+            ),
             Slot::Keybind(index) => self.keybind_meta(index, cx)?,
             Slot::KeybindsReset => (t!("keybinds-reset-all"), SharedString::default()),
             Slot::Version => (t!("settings-version"), t!("settings-version-detail")),
@@ -1403,6 +1459,12 @@ impl SettingsView {
             Slot::DiscordOptions => self.discord_options(cx),
             Slot::Scrobbles => div().into_any_element(),
             Slot::ScrobbleProvider => self.scrobble_provider_row(cx),
+            Slot::SoulseekServer => self.soulseek_server_row(cx),
+            Slot::SoulseekUsername => self.soulseek_username_row(cx),
+            Slot::SoulseekPassword => self.soulseek_password_row(cx),
+            Slot::SoulseekConnect => self.soulseek_connect_row(cx),
+            Slot::SoulseekAccount => self.soulseek_account_row(cx),
+            Slot::SoulseekAutomatic => self.soulseek_automatic_row(cx),
             Slot::Keybind(index) => self.keybind_row(index, cx),
             Slot::KeybindsReset => self.keybinds_reset_row(cx),
             Slot::Version => self.version_row(window, cx),

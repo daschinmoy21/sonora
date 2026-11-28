@@ -7,7 +7,7 @@ use music::{Album, GenreItem, MediaKind, Playlist, RadioSeed, SavedArtist, Track
 use router::{Destination, navigate};
 use state::{
     Addition, Collection, Detail, History, Library, Origin, Outcome, Playback, Progress,
-    QueuePlacement, Shelf, Sonora, Toasts,
+    QueuePlacement, Shelf, Sonora, SoulseekStatus, Toasts,
 };
 use ui::{
     ActiveTheme as _, ArrowRing, Button, Menu, MenuItem, MenuSearch, Pin, PinKind, Scrollbar,
@@ -477,6 +477,16 @@ impl ItemMenu {
             ),
         };
 
+        let soulseek = (!many && soulseek_ready(cx)).then(|| {
+            let track = track.clone();
+            MenuItem::new("get-from-soulseek", t!("menu-get-from-soulseek"))
+                .icon("icons/download.svg")
+                .on_click(move |_, _, cx| {
+                    let soulseek = Sonora::global(cx).soulseek.clone();
+                    soulseek.update(cx, |soulseek, cx| soulseek.find_track(&track, cx));
+                })
+        });
+
         let pinnable = (!many).then(|| track.pin()).flatten();
         let edit = (!many && imported).then(|| {
             let track = track.clone();
@@ -523,6 +533,7 @@ impl ItemMenu {
                     .into_iter()
                     .chain(edit)
                     .chain(copy)
+                    .chain(soulseek)
                     .chain(delete_files)
                     .collect(),
                 trailing.into_iter().collect(),
@@ -1024,13 +1035,31 @@ pub(crate) fn album_menu(
             .into_iter()
             .chain(collection_queue_items(from, playback))
             .collect(),
-            vec![copy_link_item(
+            std::iter::once(copy_link_item(
                 "copy-album-link",
                 MediaKind::Album,
                 Some(&album_id),
                 cx,
-            )],
+            ))
+            .chain(soulseek_ready(cx).then(|| {
+                let (artist, name) = (album.artists.clone(), album.name.clone());
+                MenuItem::new("get-album-from-soulseek", t!("menu-get-from-soulseek"))
+                    .icon("icons/download.svg")
+                    .on_click(move |_, _, cx| {
+                        let soulseek = Sonora::global(cx).soulseek.clone();
+                        soulseek.update(cx, |soulseek, cx| soulseek.find_album(&artist, &name, cx));
+                    })
+            }))
+            .collect(),
         ],
+    )
+}
+
+/// Whether slskd is signed in and on the Soulseek network, so a search through it can run.
+fn soulseek_ready(cx: &App) -> bool {
+    matches!(
+        Sonora::global(cx).soulseek.read(cx).status(),
+        SoulseekStatus::Ready
     )
 }
 

@@ -33,8 +33,8 @@ const PINS: &str = "sidebar-pins";
 /// Recents and then Settings sit right under Search, and the four library rows after them each
 /// open one page of the merged streaming and local library. Settings lives in the account menu of
 /// the title bar and shows here only when added. It opens on the settings page last visited
-/// rather than on the one named here.
-pub(crate) const NAV: [(NavEntry, &str, Destination); 8] = [
+/// rather than on the one named here. Soulseek shows only once slskd is set up.
+pub(crate) const NAV: [(NavEntry, &str, Destination); 9] = [
     (NavEntry::Home, "icons/house.svg", Destination::Home),
     (NavEntry::Search, "icons/search.svg", Destination::Search),
     (
@@ -46,6 +46,11 @@ pub(crate) const NAV: [(NavEntry, &str, Destination); 8] = [
         NavEntry::Settings,
         "icons/settings.svg",
         Destination::Settings(SettingsPage::Providers),
+    ),
+    (
+        NavEntry::Soulseek,
+        "icons/download.svg",
+        Destination::Soulseek,
     ),
     (
         NavEntry::Songs,
@@ -69,6 +74,8 @@ pub(crate) const NAV: [(NavEntry, &str, Destination); 8] = [
     ),
 ];
 
+/// How many of the `NAV` rows stand above the library heading.
+const TOP: usize = 5;
 const MIN_WIDTH: Pixels = px(160.);
 const MAX_WIDTH: Pixels = px(400.);
 const HINT_HEIGHT: Pixels = px(42.);
@@ -132,6 +139,8 @@ impl SidebarLeft {
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&pins, |_, _, cx| cx.notify()).detach();
         cx.observe(&playback, |_, _, cx| cx.notify()).detach();
+        let soulseek = Sonora::global(cx).soulseek.clone();
+        cx.observe(&soulseek, |_, _, cx| cx.notify()).detach();
         let chrome = super::Chrome::entity(cx);
         cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
         let me = cx.entity_id();
@@ -351,10 +360,11 @@ impl SidebarLeft {
         let shown = |range: std::ops::Range<usize>, cx: &App| -> Vec<usize> {
             range
                 .filter(|index| entry_shown(NAV[*index].0, self.settings.read(cx)))
+                .filter(|index| NAV[*index].0 != NavEntry::Soulseek || soulseek_set_up(cx))
                 .collect()
         };
-        let top = shown(0..4, cx);
-        let library = shown(4..NAV.len(), cx);
+        let top = shown(0..TOP, cx);
+        let library = shown(TOP..NAV.len(), cx);
         let mut rows = Vec::new();
         if self.folded() {
             for (group, indices) in [top, library]
@@ -978,6 +988,11 @@ pub(crate) fn sidebar_width(settings: &AppSettings) -> Pixels {
 }
 
 /// One pinned cover's glance plus the rail's padding and border.
+/// Whether a slskd sign-in is kept, which is when the Soulseek row has a page worth opening.
+fn soulseek_set_up(cx: &App) -> bool {
+    Sonora::global(cx).soulseek.read(cx).account().is_some()
+}
+
 fn rail_width(window: &Window, cx: &App) -> Pixels {
     let glance = ui::Card::glance_size(window, cx);
     ui::snapped(

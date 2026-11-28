@@ -12,7 +12,8 @@ use anyhow::Result;
 use gpui::{Context, Entity, EventEmitter, Task};
 use logic::matcher::{self, Target};
 use music::Track;
-use soulseek::{Client, Folder, Login, SearchState, Transfer, TransferState};
+use soulseek::{Client, SearchState};
+pub use soulseek::{Folder, Format, Login, Shared, Transfer, TransferState};
 
 use crate::settings::AppSettings;
 use crate::sources::Router;
@@ -60,6 +61,8 @@ pub struct SoulseekSearch {
     pub error: Option<String>,
     /// The track the search looks for, when it was started from one.
     pub wanted: Option<Track>,
+    /// How many of the first folders hold the wanted track, which the ranking puts first.
+    pub holding: usize,
 }
 
 pub enum SoulseekEvent {
@@ -222,6 +225,15 @@ impl Soulseek {
         }
     }
 
+    /// Looks for an album on Soulseek and shows the Soulseek page to choose a folder from.
+    pub fn find_album(&mut self, artist: &str, album: &str, cx: &mut Context<Self>) {
+        let artist = matcher::primary_artist(artist);
+        let what = matcher::searchable_title(album, "");
+        let text = format!("{artist} {what}").trim().to_owned();
+        self.search_for(text, None, cx);
+        cx.emit(SoulseekEvent::Show);
+    }
+
     fn search_for(&mut self, text: String, wanted: Option<Track>, cx: &mut Context<Self>) {
         let Some(client) = self.client.clone() else {
             return;
@@ -235,6 +247,7 @@ impl Soulseek {
             folders: Vec::new(),
             error: None,
             wanted,
+            holding: 0,
         });
         cx.notify();
         let io = self.io.clone();
@@ -289,6 +302,10 @@ impl Soulseek {
         };
         if let Some(track) = &search.wanted {
             rank_for(&mut folders, track);
+            search.holding = folders
+                .iter()
+                .take_while(|folder| holds(folder, track))
+                .count();
         }
         search.folders = folders;
         search.searching = !done;
