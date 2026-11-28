@@ -4,5 +4,6 @@
 //! its native library, so both follow the same rules. Nothing here draws, spawns or notifies.
 
 pub mod lyrics;
+pub mod matcher;
 pub mod queue;
 pub mod station;

@@ -11,8 +11,10 @@ futures.workspace = true
 log.workspace = true
 lyrics.workspace = true
 music.workspace = true
+regex.workspace = true
 serde.workspace = true
 tokio.workspace = true
+unicode-normalization.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -4208,9 +4208,11 @@ dependencies = [
  "log",
  "lyrics",
  "music",
+ "regex",
  "serde",
  "serde_json",
  "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]
