@@ -1,12 +1,12 @@
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    Context, Entity, MouseButton, MouseDownEvent, Pixels, Point, SharedString, StyledText, Window,
-    div,
+    App, Context, Div, Entity, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Stateful,
+    StyledText, Window, div,
 };
 use i18n::t;
 use router::{Destination, Link, navigate};
-use state::{Playback, QueuePosition};
+use state::{Playback, QueuePosition, Sonora};
 use ui::{
     ActiveTheme as _, Badge, InlineLink, InlineLinks, Perch, Pinnable, Sparkle, Tails as _,
     Tipped as _,
@@ -22,7 +22,8 @@ type OpenMenu<V> = fn(&mut V, Point<Pixels>, &mut Window, &mut Context<V>);
 /// player bar draws them beside its cover. A sparkle leads the title when smart shuffle
 /// recommended the song. The fullscreen player draws the same block where the
 /// bar has it, so the two read as one. `centered` keeps the title centred without moving the
-/// heart into it, and a right click on the title calls `open_menu`.
+/// heart into it, and a right click on the title calls `open_menu`. When a playback source
+/// rather than the browsed service plays the track, a badge after the artists names it.
 pub(crate) fn track_details<V: 'static>(
     track: Option<&music::Track>,
     playback: &Entity<Playback>,
@@ -39,6 +40,7 @@ pub(crate) fn track_details<V: 'static>(
             .read(cx)
             .shown_queue(cx)
             .recommended(QueuePosition::Current, cx);
+    let source = track.and_then(|track| source_badge("now-playing-source", track, playback, cx));
     let title = match track {
         Some(track) => {
             let name = SharedString::from(track.name.clone());
@@ -139,21 +141,58 @@ pub(crate) fn track_details<V: 'static>(
         .min_w_0()
         .child(headline)
         .when_some(track, |this, track| {
-            this.child(
-                InlineLinks::new(
-                    "now-playing-artist",
-                    track.artist_refs.iter().map(|artist| {
-                        InlineLink::new(artist.name.clone(), artist.id.clone().map(Into::into))
-                    }),
-                    track.artists.clone(),
-                    muted,
-                )
-                .text_size(artists)
-                .when(centered, |this| this.justify_center())
-                .truncate()
-                .on_click(|id, cx| {
-                    navigate(Destination::Artist(id), cx);
+            let links = InlineLinks::new(
+                "now-playing-artist",
+                track.artist_refs.iter().map(|artist| {
+                    InlineLink::new(artist.name.clone(), artist.id.clone().map(Into::into))
                 }),
+                track.artists.clone(),
+                muted,
             )
+            .text_size(artists)
+            .when(centered, |this| this.justify_center())
+            .truncate()
+            .on_click(|id, cx| {
+                navigate(Destination::Artist(id), cx);
+            });
+            match source {
+                None => this.child(links),
+                Some(source) => this.child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .when(centered, |this| this.justify_center())
+                        .child(links)
+                        .child(source),
+                ),
+            }
         })
+}
+
+/// A small "from …" badge naming the playback source that serves `track`, when it is the track
+/// playing here and a source rather than its own service plays it. Screen readers hear it as a
+/// label.
+pub(crate) fn source_badge(
+    id: &'static str,
+    track: &music::Track,
+    playback: &Entity<Playback>,
+    cx: &App,
+) -> Option<Stateful<Div>> {
+    let track_id = track.id.as_deref()?;
+    let current = playback.read(cx).track()?;
+    if current.id.as_deref() != Some(track_id) {
+        return None;
+    }
+    let source = Sonora::global(cx).sources.read(cx).serving(track_id)?;
+    Some(
+        div()
+            .id(id)
+            .role(Role::Label)
+            .aria_label(t!("player-playing-from-spoken", source = source))
+            .flex_none()
+            .child(Badge::text(t!("player-playing-from", source = source))),
+    )
 }

@@ -17,7 +17,9 @@ async fn main() -> anyhow::Result<()> {
         password: env("SLSKD_PASSWORD"),
     });
     println!("connected to Soulseek: {}", client.check().await?);
-    let text = std::env::args().nth(1).unwrap_or_else(|| "jane remover frailty".into());
+    let text = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "jane remover frailty".into());
     let id = client.start_search(&text).await?;
     let search = loop {
         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -27,11 +29,21 @@ async fn main() -> anyhow::Result<()> {
         }
     };
     let found = folders(&search.responses);
-    println!("{} answers, {} folders", search.responses.len(), found.len());
+    println!(
+        "{} answers, {} folders",
+        search.responses.len(),
+        found.len()
+    );
     for folder in found.iter().take(5) {
         let format = match folder.format {
-            Format::Lossless { bit_depth, sample_rate } => {
-                format!("{} {:?}bit {:?}Hz", folder.extension, bit_depth, sample_rate)
+            Format::Lossless {
+                bit_depth,
+                sample_rate,
+            } => {
+                format!(
+                    "{} {:?}bit {:?}Hz",
+                    folder.extension, bit_depth, sample_rate
+                )
             }
             Format::Lossy { bitrate } => format!("{} {:?}kbps", folder.extension, bitrate),
         };

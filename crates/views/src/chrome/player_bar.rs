@@ -168,6 +168,8 @@ impl PlayerBar {
         cx.observe(&queue, |_, _, cx| cx.notify()).detach();
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        let sources = Sonora::global(cx).sources.clone();
+        cx.observe(&sources, |_, _, cx| cx.notify()).detach();
         cx.observe_global::<ShellSwap>(|_, cx| cx.notify()).detach();
         cx.observe_global::<CoverRoom>(|_, cx| cx.notify()).detach();
 

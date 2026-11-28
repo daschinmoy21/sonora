@@ -38,7 +38,10 @@ impl SettingsView {
             playing.push(Slot::SponsorBlock);
         }
         playing.extend([Slot::Sleep, Slot::StayAwake]);
-        let mut groups = vec![Group::new("settings-group-playing").rows(playing)];
+        let mut groups = vec![
+            Group::new("settings-group-playing").rows(playing),
+            Group::new("settings-group-playback-sources").rows([Slot::PlaybackSources]),
+        ];
         // one level is nothing to choose between, so it is stated in a row rather than offered
         match capabilities.qualities.len() {
             0 => {}

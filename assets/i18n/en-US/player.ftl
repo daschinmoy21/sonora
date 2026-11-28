@@ -17,6 +17,9 @@ queue-return-playing = Back to now playing
 
 # player bar
 player-nothing-playing = Nothing playing
+# the account the playing track is taken from, when it is not the service being browsed
+player-playing-from = from { $source }
+player-playing-from-spoken = Playing from { $source }
 player-shuffle = Shuffle
 player-repeat = Repeat
 player-repeat-all = Repeat all

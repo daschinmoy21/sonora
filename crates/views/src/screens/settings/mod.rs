@@ -46,6 +46,7 @@ mod rows;
 mod scrobbling;
 mod sessions;
 mod sound;
+mod sources;
 mod storage;
 mod themes;
 
@@ -120,6 +121,8 @@ enum Slot {
     LyricsForLocal,
     Normalisation,
     Gapless,
+    /// The ranked accounts a track plays from when one of them holds a copy.
+    PlaybackSources,
     SponsorBlock,
     KeepTracks,
     CacheSize,
@@ -402,6 +405,9 @@ impl SettingsView {
         })
         .detach();
         cx.observe(&playback, |_, _, cx| cx.notify()).detach();
+        let sources = Sonora::global(cx).sources.clone();
+        cx.observe(&sources, |this, _, cx| this.remeasure(cx))
+            .detach();
         playback.update(cx, |playback, cx| playback.measure_storage(cx));
         let storage = cx.spawn(async move |this, cx| {
             loop {
@@ -1140,6 +1146,10 @@ impl SettingsView {
                 t!("settings-normalisation-detail"),
             ),
             Slot::Gapless => (t!("settings-gapless"), t!("settings-gapless-detail")),
+            Slot::PlaybackSources => (
+                t!("settings-group-playback-sources"),
+                t!("settings-playback-sources-explanation"),
+            ),
             Slot::SponsorBlock => (
                 t!("settings-sponsorblock"),
                 t!("settings-sponsorblock-detail"),
@@ -1355,6 +1365,7 @@ impl SettingsView {
             Slot::AdaptiveMenu => self.adaptive_menu_row(cx),
             Slot::Normalisation => self.playback_row(cx),
             Slot::Gapless => self.gapless_row(cx),
+            Slot::PlaybackSources => self.playback_sources(cx),
             Slot::SponsorBlock => self.sponsorblock_row(cx),
             Slot::KeepTracks => self.keep_tracks_row(cx),
             Slot::CacheSize => self.cache_size_row(cx),

@@ -27,7 +27,7 @@ use crate::chrome::{
     Aside, BarParts, COVER_GAP, PlayerBar, SessionsButton, TitleBarOptions, Volume, jam, members,
 };
 use crate::shared::menus::ItemMenu;
-use crate::shared::now_playing::track_details;
+use crate::shared::now_playing::{source_badge, track_details};
 use crate::shared::transport::{
     Backdrops, COVER_FLIGHT, CoverFade, CoverRoom, ShellSwap, clock_ems, end_clock, fraction, like,
     moved, transport,
@@ -210,6 +210,8 @@ impl FullscreenView {
         let sponsorblock = Sonora::global(cx).sponsorblock.clone();
         cx.observe(&sponsorblock, |this, _, cx| this.redraw(cx))
             .detach();
+        let sources = Sonora::global(cx).sources.clone();
+        cx.observe(&sources, |this, _, cx| this.redraw(cx)).detach();
         // the seek bar and the lyrics follow the position as it moves
         let ticks = playback.read(cx).ticks().clone();
         cx.observe(&ticks, |this, _, cx| this.redraw(cx)).detach();
@@ -885,24 +887,33 @@ impl FullscreenView {
                     .child(div().flex().flex_1().child(trailing(track, cx))),
             )
             .when_some(track, |this, track| {
+                let source = source_badge("fullscreen-source", track, &self.playback, cx);
                 this.child(
-                    div().flex().w_full().min_w_0().justify_center().child(
-                        InlineLinks::new(
-                            "fullscreen-artists",
-                            track.artist_refs.iter().map(|artist| {
-                                InlineLink::new(
-                                    artist.name.clone(),
-                                    artist.id.clone().map(Into::into),
-                                )
-                            }),
-                            track.artists.clone(),
-                            shared::quiet(&theme),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .w_full()
+                        .min_w_0()
+                        .justify_center()
+                        .child(
+                            InlineLinks::new(
+                                "fullscreen-artists",
+                                track.artist_refs.iter().map(|artist| {
+                                    InlineLink::new(
+                                        artist.name.clone(),
+                                        artist.id.clone().map(Into::into),
+                                    )
+                                }),
+                                track.artists.clone(),
+                                shared::quiet(&theme),
+                            )
+                            .text_size(theme.text(Text::Body))
+                            .truncate()
+                            .when(shadowed, |this| this.text_shadow(shadow))
+                            .on_click(|id, cx| navigate(Destination::Artist(id), cx)),
                         )
-                        .text_size(theme.text(Text::Body))
-                        .truncate()
-                        .when(shadowed, |this| this.text_shadow(shadow))
-                        .on_click(|id, cx| navigate(Destination::Artist(id), cx)),
-                    ),
+                        .children(source),
                 )
             })
             .children(self.adder(cx))
