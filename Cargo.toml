@@ -34,6 +34,7 @@ plex = { path = "crates/plex" }
 router = { path = "crates/router" }
 scrobble = { path = "crates/scrobble" }
 soloist = { path = "crates/soloist" }
+soulseek = { path = "crates/soulseek" }
 sound = { path = "crates/sound" }
 spotify = { path = "crates/spotify" }
 spotifyapis = { path = "crates/spotifyapis" }

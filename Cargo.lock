@@ -7342,6 +7342,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulseek"
+version = "0.51.0"
+dependencies = [
+ "anyhow",
+ "fastrand",
+ "log",
+ "reqwest 0.13.5",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "sound"
 version = "0.51.0"
 dependencies = [
