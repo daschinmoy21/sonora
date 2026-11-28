@@ -526,6 +526,8 @@ struct Values {
     /// account slugs such as `subsonic` or `local`. Empty plays every track from its provider.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     playback_sources: Vec<String>,
+    /// Whether "Get from Soulseek" downloads the best result holding the track without asking.
+    soulseek_automatic: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hidden_nav: Vec<String>,
     /// The optional sidebar rows the user added, which stay out of the sidebar otherwise.
@@ -872,6 +874,7 @@ impl Default for Values {
             startup: DEFAULT_STARTUP.to_owned(),
             local_folders: Vec::new(),
             playback_sources: Vec::new(),
+            soulseek_automatic: false,
             hidden_nav: Vec::new(),
             added_nav: Vec::new(),
             silenced_requirements: Vec::new(),
@@ -1574,6 +1577,17 @@ impl AppSettings {
     /// The accounts playback looks for a track on first, highest-ranked first.
     pub fn playback_sources(&self) -> &[String] {
         &self.values.playback_sources
+    }
+
+    /// Whether "Get from Soulseek" downloads the best result holding the track without asking.
+    pub fn soulseek_automatic(&self) -> bool {
+        self.values.soulseek_automatic
+    }
+
+    pub fn set_soulseek_automatic(&mut self, automatic: bool, cx: &mut Context<Self>) {
+        self.values.soulseek_automatic = automatic;
+        self.schedule_save(cx);
+        cx.notify();
     }
 
     pub fn set_playback_sources(&mut self, sources: Vec<String>, cx: &mut Context<Self>) {

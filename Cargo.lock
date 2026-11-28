@@ -7542,6 +7542,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "soloist",
+ "soulseek",
  "souvlaki",
  "storage",
  "tempfile",

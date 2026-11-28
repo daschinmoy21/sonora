@@ -1544,6 +1544,14 @@ impl MusicApi for SubsonicClient {
         Ok((self.held(songs).await.unwrap_or_default(), None))
     }
 
+    async fn rescan(&self) -> Result<()> {
+        self.client
+            .start_scan()
+            .await
+            .map(drop)
+            .map_err(|error| anyhow::anyhow!("the server would not start a scan: {error}"))
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<Track>> {
         let found = self
             .client

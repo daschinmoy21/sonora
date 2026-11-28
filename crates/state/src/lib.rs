@@ -37,6 +37,7 @@ mod signal;
 mod snapshot;
 mod soloist;
 mod song;
+mod soulseek;
 mod sources;
 mod sponsorblock;
 mod tags;
@@ -96,6 +97,7 @@ pub use settings::{
 pub use signal::{Change, Equalizing, FLOAT_BITS, Following, Signal, SignalPath};
 pub use soloist::{Soloist, SoloistProblem, SoloistState, SoloistStep, SoloistSwitched};
 pub use song::{SongDetail, SongPageChanged};
+pub use soulseek::{Soulseek, SoulseekEvent, SoulseekSearch, SoulseekStatus};
 pub use sources::{Lane, Route, Router, Sources};
 pub use sponsorblock::SponsorBlock;
 pub use tags::{TagState, Tags};
@@ -236,6 +238,7 @@ pub struct Sonora {
     pub drm: Entity<Drm>,
     pub soloist: Entity<Soloist>,
     pub sources: Entity<Sources>,
+    pub soulseek: Entity<Soulseek>,
     pub equalizer: Entity<Equalizer>,
     pub library: Entity<Library>,
     pub links: Entity<Links>,
@@ -312,8 +315,16 @@ pub fn init(
     // Set before playback starts its first engine, which it wraps so a source can play a track.
     let router = Arc::new(Router::default());
     cx.set_global(sources::SourceRouter(router.clone()));
-    let sources =
-        cx.new(|cx| Sources::new(session.clone(), settings.clone(), router, io.clone(), cx));
+    let sources = cx.new(|cx| {
+        Sources::new(
+            session.clone(),
+            settings.clone(),
+            router.clone(),
+            io.clone(),
+            cx,
+        )
+    });
+    let soulseek = cx.new(|cx| Soulseek::new(settings.clone(), router, io.clone(), cx));
     let playback = cx.new(|cx| {
         Playback::new(
             session.clone(),
@@ -457,6 +468,7 @@ pub fn init(
         drm,
         soloist,
         sources,
+        soulseek,
         equalizer,
         library,
         links,

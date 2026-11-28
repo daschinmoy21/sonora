@@ -130,6 +130,27 @@ impl Router {
         }
     }
 
+    /// Forgets which tracks no source held, so they are asked for again, as after new files
+    /// reached a source's library.
+    pub fn forget_missing(&self) {
+        self.found
+            .lock()
+            .unwrap()
+            .retain(|_, found| matches!(found, Found::Copy(_)));
+    }
+
+    /// Asks every source to read its library again now, for the ones that can, and then asks
+    /// again for the tracks none of them held.
+    pub async fn refresh_libraries(&self) {
+        for lane in self.lanes() {
+            match lane.api.rescan().await {
+                Ok(()) => log::info!("sources: {} is rescanning its library", lane.name),
+                Err(error) => log::debug!("sources: {} cannot rescan: {error:#}", lane.name),
+            }
+        }
+        self.forget_missing();
+    }
+
     /// Asks the sources for `track`, highest-ranked first, and remembers the answer.
     pub async fn route(&self, track: &Track) -> Option<Route> {
         let id = track.id.clone()?;

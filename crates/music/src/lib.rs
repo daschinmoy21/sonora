@@ -529,6 +529,12 @@ pub trait MusicApi: Send + Sync {
 
     async fn search(&self, query: &str) -> Result<Vec<Track>>;
 
+    /// Asks a self-hosted server to read its music folders again now, so files that just
+    /// arrived there can be found and played without waiting for its own schedule.
+    async fn rescan(&self) -> Result<()> {
+        anyhow::bail!("this provider has no library to rescan")
+    }
+
     async fn search_albums(&self, _query: &str) -> Result<Vec<Album>> {
         Ok(Vec::new())
     }
