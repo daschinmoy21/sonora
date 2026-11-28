@@ -11,7 +11,7 @@
 //! A copy the source then fails to play falls back to the provider's own stream.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -117,6 +117,16 @@ impl Router {
         match self.found.lock().unwrap().get(id) {
             Some(Found::Copy(route)) => Some(route.clone()),
             _ => None,
+        }
+    }
+
+    /// Whether the sources were asked for track `id` and their answer still holds, so `route`
+    /// would not search again.
+    pub fn knows(&self, id: &str) -> bool {
+        match self.found.lock().unwrap().get(id) {
+            Some(Found::Copy(_)) => true,
+            Some(Found::Missing(since)) => since.elapsed() < MISSING_FOR,
+            None => false,
         }
     }
 
@@ -410,6 +420,7 @@ impl PlaybackFactory for RoutedFactory {
             router: self.router.clone(),
             config,
             gain,
+            gated: AtomicBool::new(false),
             handle: self.handle.clone(),
             tx,
         });
@@ -441,6 +452,8 @@ struct Shared {
     router: Arc<Router>,
     config: PlaybackConfig,
     gain: AtomicU32,
+    /// Set once the provider refused to stream, so a failed copy is not handed back to it.
+    gated: AtomicBool,
     handle: tokio::runtime::Handle,
     tx: mpsc::UnboundedSender<(Option<String>, PlaybackEvent)>,
 }
@@ -519,31 +532,48 @@ impl Shared {
                 .unwrap_or_else(|| {
                     // The source signed out since the track was found.
                     self.router.reject(id);
-                    self.current.lock().unwrap().lane = None;
+                    let mut current = self.current.lock().unwrap();
+                    current.lane = None;
+                    current.copy = None;
+                    drop(current);
+                    if self.gated.load(Ordering::Relaxed) {
+                        anyhow::bail!("its source signed out and the provider is not streaming");
+                    }
                     load(self.primary.as_ref(), id, false)
                 }),
             None => load(self.primary.as_ref(), id, same_engine),
         }
     }
 
-    /// Sends the current track back to the provider's own stream after its copy failed.
-    fn fall_back(&self) {
+    /// Sends the current track back to the provider's own stream after its copy failed. When the
+    /// provider cannot take it, the track is reported unavailable so playback moves on.
+    fn fall_back(&self) -> Option<PlaybackEvent> {
         let current = {
             let mut current = self.current.lock().unwrap();
-            let Some(slug) = current.lane.take() else {
-                return;
-            };
+            let slug = current.lane.take()?;
             current.copy = None;
             (slug, current.original.clone())
         };
         let (slug, Some(original)) = current else {
-            return;
+            return None;
         };
-        log::warn!("sources: {slug} could not play its copy, using the provider's stream");
         self.router.reject(&original);
         self.with_lane(&slug, |engine| engine.pause());
-        if let Err(error) = self.primary.load(&original, Duration::ZERO, false) {
-            log::warn!("sources: the provider cannot play it either: {error:#}");
+        let unavailable = PlaybackEvent::Unavailable {
+            id: Some(original.clone()),
+            timed_out: false,
+        };
+        if self.gated.load(Ordering::Relaxed) {
+            log::warn!("sources: {slug} could not play its copy and the provider is not streaming");
+            return Some(unavailable);
+        }
+        log::warn!("sources: {slug} could not play its copy, using the provider's stream");
+        match self.primary.load(&original, Duration::ZERO, false) {
+            Ok(()) => None,
+            Err(error) => {
+                log::warn!("sources: the provider cannot play it either: {error:#}");
+                Some(unavailable)
+            }
         }
     }
 
@@ -552,6 +582,9 @@ impl Shared {
         let current = self.current.lock().unwrap().clone();
         if !matches!(event, PlaybackEvent::Position { .. }) {
             log::debug!("sources: from {lane:?} while {current:?}: {event:?}");
+        }
+        if lane.is_none() && matches!(event, PlaybackEvent::Gated | PlaybackEvent::Refused) {
+            self.gated.store(true, Ordering::Relaxed);
         }
         let from_current = lane == current.lane;
         match &event {
@@ -582,8 +615,7 @@ impl Shared {
             _ => false,
         };
         if failed {
-            self.fall_back();
-            return None;
+            return self.fall_back();
         }
         let rename = |id: Option<String>| id.map(|id| self.original(&Some(slug.clone()), &id));
         Some(match event {
@@ -722,5 +754,241 @@ impl PlaybackEvents for RoutedEvents {
                 return Some(event);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use music::equalizer::{Curve, EqualizerWriter};
+
+    use super::*;
+
+    const ORIGINAL: &str = "yt:beat-it";
+    const COPY: &str = "local:beat-it";
+
+    /// What the fake engines were asked to do, in order.
+    #[derive(Clone, Default)]
+    struct Calls(Arc<Mutex<Vec<String>>>);
+
+    impl Calls {
+        fn push(&self, call: String) {
+            self.0.lock().unwrap().push(call);
+        }
+
+        fn taken(&self) -> Vec<String> {
+            std::mem::take(&mut *self.0.lock().unwrap())
+        }
+    }
+
+    /// An engine that records its calls under `name` and plays nothing.
+    struct Fake {
+        name: &'static str,
+        calls: Calls,
+    }
+
+    impl Player for Fake {
+        fn load(&self, track_id: &str, _at: Duration, seamless: bool) -> anyhow::Result<()> {
+            self.calls
+                .push(format!("{} load {track_id} {seamless}", self.name));
+            Ok(())
+        }
+
+        fn load_paused_at(&self, track_id: &str, _at: Duration) -> anyhow::Result<()> {
+            self.calls.push(format!("{} hold {track_id}", self.name));
+            Ok(())
+        }
+
+        fn preload(&self, track_id: &str, segue: bool) -> anyhow::Result<()> {
+            self.calls
+                .push(format!("{} preload {track_id} {segue}", self.name));
+            Ok(())
+        }
+
+        fn play(&self) {}
+
+        fn pause(&self) {
+            self.calls.push(format!("{} pause", self.name));
+        }
+
+        fn seek(&self, _position: Duration) {}
+
+        fn set_gain(&self, _gain: f32) {}
+    }
+
+    /// A routed engine over a fake provider and one fake source, with `ORIGINAL` found as
+    /// `COPY` on the source.
+    fn routed(calls: &Calls) -> (Shared, tokio::runtime::Runtime) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let router = Arc::new(Router::default());
+        router.remember(
+            ORIGINAL,
+            Some(Route {
+                slug: "local".to_owned(),
+                name: "Local",
+                id: COPY.to_owned(),
+            }),
+        );
+        let config = PlaybackConfig {
+            normalisation: false,
+            gapless: true,
+            position_interval: Duration::from_millis(500),
+            gain: 1.0,
+            equalizer: EqualizerWriter::new(false, Curve::bands(&[])).reader(),
+            transcode: Default::default(),
+            quality: Default::default(),
+            meter: Default::default(),
+            analyzer: Default::default(),
+            vault: None,
+        };
+        let (tx, _) = mpsc::unbounded_channel();
+        let lane: Box<dyn Player> = Box::new(Fake {
+            name: "lane",
+            calls: calls.clone(),
+        });
+        let shared = Shared {
+            primary: Box::new(Fake {
+                name: "provider",
+                calls: calls.clone(),
+            }),
+            lanes: Mutex::new(HashMap::from([("local".to_owned(), lane)])),
+            current: Mutex::new(Current::default()),
+            router,
+            config,
+            gain: AtomicU32::new(1f32.to_bits()),
+            gated: AtomicBool::new(false),
+            handle: runtime.handle().clone(),
+            tx,
+        };
+        (shared, runtime)
+    }
+
+    fn open(shared: &Shared, id: &str) {
+        shared
+            .open(id, |engine, id, same| engine.load(id, Duration::ZERO, same))
+            .unwrap();
+    }
+
+    fn lane() -> Option<String> {
+        Some("local".to_owned())
+    }
+
+    #[test]
+    fn a_track_a_source_holds_loads_there_and_reports_as_the_original() {
+        let calls = Calls::default();
+        let (shared, _runtime) = routed(&calls);
+        open(&shared, ORIGINAL);
+        assert_eq!(calls.taken(), [format!("lane load {COPY} false")]);
+
+        let playing = shared.translate(
+            lane(),
+            PlaybackEvent::Playing {
+                id: Some(COPY.to_owned()),
+                at: Duration::ZERO,
+            },
+        );
+        assert_eq!(
+            playing,
+            Some(PlaybackEvent::Playing {
+                id: Some(ORIGINAL.to_owned()),
+                at: Duration::ZERO,
+            })
+        );
+    }
+
+    #[test]
+    fn the_provider_refusing_while_a_source_plays_is_dropped() {
+        let calls = Calls::default();
+        let (shared, _runtime) = routed(&calls);
+        open(&shared, ORIGINAL);
+        assert_eq!(shared.translate(None, PlaybackEvent::Gated), None);
+        assert_eq!(
+            shared.translate(
+                None,
+                PlaybackEvent::Ended {
+                    id: Some("yt:other".to_owned())
+                }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_failed_copy_falls_back_to_the_provider() {
+        let calls = Calls::default();
+        let (shared, _runtime) = routed(&calls);
+        open(&shared, ORIGINAL);
+        calls.taken();
+
+        let failed = PlaybackEvent::Unavailable {
+            id: Some(COPY.to_owned()),
+            timed_out: false,
+        };
+        assert_eq!(shared.translate(lane(), failed), None);
+        assert_eq!(
+            calls.taken(),
+            [
+                "lane pause".to_owned(),
+                format!("provider load {ORIGINAL} false")
+            ]
+        );
+        assert_eq!(shared.router.route_of(ORIGINAL), None);
+        assert!(shared.router.knows(ORIGINAL));
+
+        // the provider now plays it, so its own events pass through untouched
+        let playing = PlaybackEvent::Playing {
+            id: Some(ORIGINAL.to_owned()),
+            at: Duration::ZERO,
+        };
+        assert_eq!(shared.translate(None, playing.clone()), Some(playing));
+    }
+
+    #[test]
+    fn a_failed_copy_is_unavailable_while_the_provider_is_gated() {
+        let calls = Calls::default();
+        let (shared, _runtime) = routed(&calls);
+        open(&shared, ORIGINAL);
+        assert_eq!(shared.translate(None, PlaybackEvent::Gated), None);
+        calls.taken();
+
+        assert_eq!(
+            shared.translate(lane(), PlaybackEvent::Refused),
+            Some(PlaybackEvent::Unavailable {
+                id: Some(ORIGINAL.to_owned()),
+                timed_out: false,
+            })
+        );
+        assert_eq!(calls.taken(), ["lane pause".to_owned()]);
+    }
+
+    #[test]
+    fn a_track_no_source_holds_goes_to_the_provider_and_silences_the_source() {
+        let calls = Calls::default();
+        let (shared, _runtime) = routed(&calls);
+        open(&shared, ORIGINAL);
+        calls.taken();
+        open(&shared, "yt:thriller");
+        assert_eq!(
+            calls.taken(),
+            [
+                "lane pause".to_owned(),
+                "provider load yt:thriller false".to_owned()
+            ]
+        );
+        // a late event from the source's copy no longer reaches playback
+        let late = PlaybackEvent::Ended {
+            id: Some(COPY.to_owned()),
+        };
+        assert_eq!(shared.translate(lane(), late), None);
+    }
+
+    #[test]
+    fn the_router_knows_a_track_it_was_asked_about() {
+        let router = Router::default();
+        assert!(!router.knows(ORIGINAL));
+        router.remember(ORIGINAL, None);
+        assert!(router.knows(ORIGINAL));
+        assert_eq!(router.route_of(ORIGINAL), None);
     }
 }

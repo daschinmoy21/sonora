@@ -82,6 +82,8 @@ const STALE_POSITIONS: u8 = 2;
 /// the target keeps a lyric clicked at its first word on that line, not the one before.
 const SEEK_SNAP: Duration = Duration::from_millis(100);
 const PRELOAD_BEFORE_END: Duration = Duration::from_secs(10);
+/// How many tracks ahead in the queue the sources are asked about while one plays.
+const ROUTE_AHEAD: usize = 2;
 const SKIP_DEBOUNCE: Duration = Duration::from_millis(250);
 const RESTART_WINDOW: Duration = Duration::from_secs(3);
 const KEY_COOLDOWN: Duration = Duration::from_secs(1);
@@ -666,6 +668,8 @@ pub struct Playback {
     suggest: Option<Task<()>>,
     /// The track the engine was asked to fetch ahead, so it is asked once.
     preloaded: Option<Preloaded>,
+    /// The search of the sources for the next tracks in the queue, and the ids it asks about.
+    ahead: Option<(Vec<String>, Task<()>)>,
     /// When the user last skipped, for telling a burst of skips from one.
     skipped: Option<Instant>,
     /// No load goes out before this after a track failed, so a bad key cannot be hammered.
@@ -858,6 +862,7 @@ impl Playback {
             enqueue: None,
             suggest: None,
             preloaded: None,
+            ahead: None,
             skipped: None,
             blocked_until: None,
             failures: 0,
@@ -1246,12 +1251,42 @@ impl Playback {
     /// Loading from here until the engine reports audio; a refusal or an unplayable track fails
     /// without reaching the engine.
     fn load_from(&mut self, track: &Track, at: Duration, start: Start, cx: &mut Context<Self>) {
+        self.load_checked(track, at, start, false, cx);
+    }
+
+    /// `load_from`, where `asked` says the sources were already asked for the track, after its
+    /// debounce, because the provider could not play it. A track one of them holds plays from
+    /// there even while the provider refuses to stream or the network is gone.
+    fn load_checked(
+        &mut self,
+        track: &Track,
+        at: Duration,
+        start: Start,
+        asked: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(id) = track.id.clone() else {
             return self.failed(format!("{} has no track id", track.name), cx);
         };
         let is_local = music::is_local_id(&id);
-        if !is_local {
-            match self.refused {
+        let router = crate::sources::router(cx).filter(|router| !is_local && router.has_lanes());
+        let refused = self.refused.filter(|_| !is_local);
+        let reason = self.reason(&id, cx);
+        // Only a copy on this machine plays while the network is gone.
+        let served = router
+            .as_ref()
+            .and_then(|router| router.route_of(&id))
+            .is_some_and(|route| reason.is_none() || music::is_local_id(&route.id));
+        if (refused.is_some() || reason.is_some())
+            && !served
+            && !asked
+            && track.playable
+            && let Some(router) = router.clone().filter(|router| !router.knows(&id))
+        {
+            return self.ask_sources(track, at, start, router, cx);
+        }
+        if !served {
+            match refused {
                 Some(Refusal::Keys) => return self.refuse(cx),
                 Some(Refusal::SignIn) => return self.gate(cx),
                 None => {}
@@ -1260,7 +1295,7 @@ impl Playback {
         if !track.playable {
             return self.failed(format!("{} is not available to stream", track.name), cx);
         }
-        if let Some(reason) = self.reason(&id, cx) {
+        if !served && let Some(reason) = reason {
             return Self::unreachable(reason, start, cx);
         }
         if self.engine_for(&id).is_none() {
@@ -1287,15 +1322,17 @@ impl Playback {
         self.resume_ready = false;
         cx.notify();
 
+        let debounce = match asked {
+            true => Duration::ZERO,
+            false => start.debounce(),
+        };
         let wait = self
             .blocked_until
             .and_then(|until| until.checked_duration_since(Instant::now()))
             .unwrap_or_default()
-            .max(start.debounce());
+            .max(debounce);
         // Which source plays it is settled before the load goes out, so the engine is asked once.
-        let routing = crate::sources::router(cx)
-            .filter(|router| !is_local && router.has_lanes())
-            .map(|router| (router, track.clone(), Io::global(cx)));
+        let routing = router.map(|router| (router, track.clone(), Io::global(cx)));
 
         self.load = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
@@ -1319,6 +1356,111 @@ impl Playback {
             })
             .ok();
         }));
+    }
+
+    /// Asks the sources for a track the provider cannot play now, after the debounce `start` asks
+    /// for, and loads it once they answered. It holds `load`, so a newer load replaces it.
+    fn ask_sources(
+        &mut self,
+        track: &Track,
+        at: Duration,
+        start: Start,
+        router: Arc<crate::sources::Router>,
+        cx: &mut Context<Self>,
+    ) {
+        let track = track.clone();
+        let io = Io::global(cx);
+        self.load = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(start.debounce()).await;
+            let asked = track.clone();
+            io.spawn(async move { router.route(&asked).await })
+                .await
+                .ok();
+            this.update(cx, |this, cx| {
+                this.load_checked(&track, at, start, true, cx)
+            })
+            .ok();
+        }));
+    }
+
+    /// Asks the sources ahead of time which of them holds the next tracks in the queue, so their
+    /// loads go straight out. A track the provider's engine already fetched before a source
+    /// turned out to hold it is lined up again on that source's engine.
+    fn route_ahead(&mut self, cx: &Context<Self>) {
+        let Some(router) = crate::sources::router(cx).filter(|router| router.has_lanes()) else {
+            return;
+        };
+        if self.sleep == Some(Sleep::EndOfTrack) || self.repeat == Repeat::One {
+            return;
+        }
+        let unknown: Vec<Track> = self
+            .queue
+            .read(cx)
+            .upcoming()
+            .filter(|track| track.playable)
+            .take(ROUTE_AHEAD)
+            .filter(|track| {
+                track
+                    .id
+                    .as_deref()
+                    .is_some_and(|id| !music::is_local_id(id) && !router.knows(id))
+            })
+            .cloned()
+            .collect();
+        let ids: Vec<String> = unknown
+            .iter()
+            .filter_map(|track| track.id.clone())
+            .collect();
+        if ids.is_empty() || self.ahead.as_ref().is_some_and(|(asked, _)| *asked == ids) {
+            return;
+        }
+        let io = Io::global(cx);
+        let task = cx.spawn(async move |this, cx| {
+            for track in unknown {
+                let Some(id) = track.id.clone() else {
+                    continue;
+                };
+                let router = router.clone();
+                let found = io
+                    .spawn(async move { router.route(&track).await })
+                    .await
+                    .ok()
+                    .flatten();
+                if found.is_some() && this.update(cx, |this, cx| this.reline(&id, cx)).is_err() {
+                    return;
+                }
+            }
+            this.update(cx, |this, _| this.ahead = None).ok();
+        });
+        self.ahead = Some((ids, task));
+    }
+
+    /// Lines the next track up again once a source turned out to hold it, since what the
+    /// provider's engine fetched before that was known is not what plays.
+    fn reline(&mut self, id: &str, cx: &Context<Self>) {
+        let Some(segue) = self
+            .preloaded
+            .as_ref()
+            .filter(|held| held.id == id)
+            .map(|held| held.segue)
+        else {
+            return;
+        };
+        let Some(track) = self
+            .queue
+            .read(cx)
+            .upcoming()
+            .next()
+            .filter(|track| track.id.as_deref() == Some(id))
+            .cloned()
+        else {
+            return;
+        };
+        match segue {
+            true => self.unline(),
+            false => self.preloaded = None,
+        }
+        self.preload_internal(&track, segue);
     }
 
     /// Replaces the queue with `tracks` and plays the one at `index`.
@@ -2176,6 +2318,7 @@ impl Playback {
             return;
         };
 
+        self.route_ahead(cx);
         self.preload_internal(&next, segue);
     }
 
@@ -3763,6 +3906,7 @@ impl Playback {
                 self.clock.reset(at, true);
                 if started {
                     cx.emit(PlaybackEvent::StartedPlayback);
+                    self.route_ahead(cx);
                 }
                 self.follow_up_seek(cx);
             }
@@ -3941,6 +4085,7 @@ impl Playback {
             self.seeded = None;
             self.leave_station();
             self.preloaded = None;
+            self.ahead = None;
             self.skipped = None;
             self.blocked_until = None;
             self.failures = 0;
