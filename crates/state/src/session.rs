@@ -377,6 +377,14 @@ impl Session {
         self.local_provider.clone()
     }
 
+    /// The account `slug` when it has a sign-in stored, for opening it next to this session.
+    pub(crate) fn stored_provider(&self, slug: &str) -> Option<Arc<dyn MusicProvider>> {
+        self.providers
+            .iter()
+            .find(|provider| provider.slug() == slug && provider.stored())
+            .cloned()
+    }
+
     pub fn local_paths(&self) -> Vec<String> {
         self.local_folders
             .iter()

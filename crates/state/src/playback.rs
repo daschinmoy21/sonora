@@ -1292,9 +1292,18 @@ impl Playback {
             .and_then(|until| until.checked_duration_since(Instant::now()))
             .unwrap_or_default()
             .max(start.debounce());
+        // Which source plays it is settled before the load goes out, so the engine is asked once.
+        let routing = crate::sources::router(cx)
+            .filter(|router| !is_local && router.has_lanes())
+            .map(|router| (router, track.clone(), Io::global(cx)));
 
         self.load = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
+            if let Some((router, track, io)) = routing {
+                io.spawn(async move { router.route(&track).await })
+                    .await
+                    .ok();
+            }
             this.update(cx, |this, cx| {
                 if this.intent == Intent::Pause {
                     return this.hold(at, cx);
@@ -3540,6 +3549,8 @@ impl Playback {
 
     /// Builds the streaming engine and starts pumping its events.
     fn start_engine(&mut self, playback: Arc<dyn PlaybackFactory>, cx: &mut Context<Self>) {
+        // A track one of the listener's ranked sources holds plays from there.
+        let playback = crate::sources::wrap(playback, cx);
         let config = PlaybackConfig {
             normalisation: self.normalisation,
             gapless: self.gapless,

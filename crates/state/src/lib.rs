@@ -37,6 +37,7 @@ mod signal;
 mod snapshot;
 mod soloist;
 mod song;
+mod sources;
 mod sponsorblock;
 mod tags;
 mod toast;
@@ -95,6 +96,7 @@ pub use settings::{
 pub use signal::{Change, Equalizing, FLOAT_BITS, Following, Signal, SignalPath};
 pub use soloist::{Soloist, SoloistProblem, SoloistState, SoloistStep, SoloistSwitched};
 pub use song::{SongDetail, SongPageChanged};
+pub use sources::{Lane, Route, Router, Sources};
 pub use sponsorblock::SponsorBlock;
 pub use tags::{TagState, Tags};
 pub use toast::{Outcome, Target, Toast, ToastAction, Toasts};
@@ -233,6 +235,7 @@ pub struct Sonora {
     pub downloads: Entity<Downloads>,
     pub drm: Entity<Drm>,
     pub soloist: Entity<Soloist>,
+    pub sources: Entity<Sources>,
     pub equalizer: Entity<Equalizer>,
     pub library: Entity<Library>,
     pub links: Entity<Links>,
@@ -306,6 +309,11 @@ pub fn init(
     // Playback starts no engine until a provider is up, so the saved device is handed over
     // before any stream opens.
     let equalizer = cx.new(|cx| Equalizer::new(settings.clone(), cx));
+    // Set before playback starts its first engine, which it wraps so a source can play a track.
+    let router = Arc::new(Router::default());
+    cx.set_global(sources::SourceRouter(router.clone()));
+    let sources =
+        cx.new(|cx| Sources::new(session.clone(), settings.clone(), router, io.clone(), cx));
     let playback = cx.new(|cx| {
         Playback::new(
             session.clone(),
@@ -448,6 +456,7 @@ pub fn init(
         downloads,
         drm,
         soloist,
+        sources,
         equalizer,
         library,
         links,

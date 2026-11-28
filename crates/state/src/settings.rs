@@ -522,6 +522,10 @@ struct Values {
     startup: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     local_folders: Vec<PathBuf>,
+    /// The accounts a track plays from when one of them holds it, highest-ranked first, as
+    /// account slugs such as `subsonic` or `local`. Empty plays every track from its provider.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    playback_sources: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hidden_nav: Vec<String>,
     /// The optional sidebar rows the user added, which stay out of the sidebar otherwise.
@@ -867,6 +871,7 @@ impl Default for Values {
             font: system_font(),
             startup: DEFAULT_STARTUP.to_owned(),
             local_folders: Vec::new(),
+            playback_sources: Vec::new(),
             hidden_nav: Vec::new(),
             added_nav: Vec::new(),
             silenced_requirements: Vec::new(),
@@ -1564,6 +1569,20 @@ impl AppSettings {
 
     pub fn local_folders(&self) -> &[PathBuf] {
         &self.values.local_folders
+    }
+
+    /// The accounts playback looks for a track on first, highest-ranked first.
+    pub fn playback_sources(&self) -> &[String] {
+        &self.values.playback_sources
+    }
+
+    pub fn set_playback_sources(&mut self, sources: Vec<String>, cx: &mut Context<Self>) {
+        if self.values.playback_sources == sources {
+            return;
+        }
+        self.values.playback_sources = sources;
+        self.schedule_save(cx);
+        cx.notify();
     }
 
     pub fn startup(&self) -> &str {
