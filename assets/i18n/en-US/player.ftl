@@ -90,6 +90,22 @@ play-resume = Resume
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Other codec
+stats-codec-flac = FLAC
+stats-codec-aac = AAC
+stats-codec-vorbis = Vorbis
+stats-codec-mp3 = MP3
+stats-codec-opus = Opus
+stats-bits = { $depth }-bit
+stats-mono = Mono
+stats-stereo = Stereo
+stats-channels = { $count } channels
+stats-tier-hires = Hi-Res Lossless
+stats-tier-lossless = Lossless
+stats-tier-high = High quality
+stats-tier-medium = Medium quality
+stats-tier-low = Low quality
+stats-output = Output { $rate }
+stats-spoken = Stream: { $stats }
 
 # lyrics
 lyrics-title = Lyrics

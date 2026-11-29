@@ -23,7 +23,7 @@ use sound::mp4::{Input, Prepared, Remote};
 use sound::ranged;
 use sound::stream::{Plain, Stream};
 
-use crate::client::{Details, SubsonicClient};
+use crate::client::{Details, Format, SubsonicClient};
 
 /// A track downloading, and what the server says about its length and loudness.
 #[derive(Clone)]
@@ -82,6 +82,8 @@ struct Facts {
     duration_ms: Option<u64>,
     lufs: Option<f32>,
     peak: Option<f32>,
+    #[serde(default)]
+    format: Format,
 }
 
 impl From<Details> for Facts {
@@ -90,6 +92,7 @@ impl From<Details> for Facts {
             duration_ms: details.duration.map(|duration| duration.as_millis() as u64),
             lufs: details.loudness.map(|loudness| loudness.lufs),
             peak: details.loudness.and_then(|loudness| loudness.peak),
+            format: details.format,
         }
     }
 }
@@ -123,6 +126,7 @@ impl Subsonic {
                 peak: facts.peak,
             }),
             label: None,
+            format: facts.format,
         });
         Some(Loaded {
             stream,
@@ -211,6 +215,10 @@ impl Fetch for Subsonic {
 
     fn loudness(&self, loaded: &Loaded) -> Option<Loudness> {
         loaded.details.loudness
+    }
+
+    fn encoding(&self, loaded: &Loaded) -> Option<music::Encoding> {
+        loaded.details.format.encoding(self.transcode)
     }
 
     async fn downloaded(&self, loaded: &Loaded) {

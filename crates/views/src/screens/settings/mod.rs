@@ -165,6 +165,7 @@ enum Slot {
     /// The slskd kept, in place of the fields once signed in.
     SoulseekAccount,
     SoulseekAutomatic,
+    StreamStats,
     /// The shortcut at this place in `input::shortcuts`.
     Keybind(usize),
     KeybindsReset,
@@ -1192,6 +1193,10 @@ impl SettingsView {
                 t!("settings-normalisation-detail"),
             ),
             Slot::Gapless => (t!("settings-gapless"), t!("settings-gapless-detail")),
+            Slot::StreamStats => (
+                t!("settings-stream-stats"),
+                t!("settings-stream-stats-detail"),
+            ),
             Slot::PlaybackSources => (
                 t!("settings-group-playback-sources"),
                 t!("settings-playback-sources-explanation"),
@@ -1421,6 +1426,7 @@ impl SettingsView {
             Slot::AdaptiveMenu => self.adaptive_menu_row(cx),
             Slot::Normalisation => self.playback_row(cx),
             Slot::Gapless => self.gapless_row(cx),
+            Slot::StreamStats => self.stream_stats_row(cx),
             Slot::PlaybackSources => self.playback_sources(cx),
             Slot::SponsorBlock => self.sponsorblock_row(cx),
             Slot::KeepTracks => self.keep_tracks_row(cx),

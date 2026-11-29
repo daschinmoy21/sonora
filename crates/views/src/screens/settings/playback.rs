@@ -33,7 +33,7 @@ const SLEEP_LAST: usize = (SLEEP_MAX_MINUTES - SLEEP_MIN_MINUTES + 1) as usize
 impl SettingsView {
     pub(super) fn playback_groups(&self, cx: &App) -> Vec<Group> {
         let capabilities = self.session.read(cx).capabilities();
-        let mut playing = vec![Slot::Normalisation, Slot::Gapless];
+        let mut playing = vec![Slot::Normalisation, Slot::Gapless, Slot::StreamStats];
         if self.session.read(cx).provider_slug() == Some("youtube") {
             playing.push(Slot::SponsorBlock);
         }
@@ -96,6 +96,21 @@ impl SettingsView {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.playback
                         .update(cx, |playback, cx| playback.set_gapless(!on, cx));
+                }))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn stream_stats_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.settings.read(cx).stream_stats();
+
+        self.row(
+            t!("settings-stream-stats"),
+            Switch::new("stream-stats", on)
+                .name(t!("settings-stream-stats"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings
+                        .update(cx, |settings, cx| settings.set_stream_stats(!on, cx));
                 }))
                 .into_any_element(),
         )

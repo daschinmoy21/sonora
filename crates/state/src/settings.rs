@@ -528,6 +528,8 @@ struct Values {
     playback_sources: Vec<String>,
     /// Whether "Get from Soulseek" downloads the best result holding the track without asking.
     soulseek_automatic: bool,
+    /// Whether the player shows the playing track's codec, bit depth, rate and bitrate.
+    stream_stats: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hidden_nav: Vec<String>,
     /// The optional sidebar rows the user added, which stay out of the sidebar otherwise.
@@ -875,6 +877,7 @@ impl Default for Values {
             local_folders: Vec::new(),
             playback_sources: Vec::new(),
             soulseek_automatic: false,
+            stream_stats: true,
             hidden_nav: Vec::new(),
             added_nav: Vec::new(),
             silenced_requirements: Vec::new(),
@@ -1582,6 +1585,17 @@ impl AppSettings {
     /// Whether "Get from Soulseek" downloads the best result holding the track without asking.
     pub fn soulseek_automatic(&self) -> bool {
         self.values.soulseek_automatic
+    }
+
+    /// Whether the player shows the playing track's codec, bit depth, rate and bitrate.
+    pub fn stream_stats(&self) -> bool {
+        self.values.stream_stats
+    }
+
+    pub fn set_stream_stats(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.values.stream_stats = shown;
+        self.schedule_save(cx);
+        cx.notify();
     }
 
     pub fn set_soulseek_automatic(&mut self, automatic: bool, cx: &mut Context<Self>) {

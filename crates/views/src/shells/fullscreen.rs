@@ -27,7 +27,7 @@ use crate::chrome::{
     Aside, BarParts, COVER_GAP, PlayerBar, SessionsButton, TitleBarOptions, Volume, jam, members,
 };
 use crate::shared::menus::ItemMenu;
-use crate::shared::now_playing::{source_badge, track_details};
+use crate::shared::now_playing::{source_badge, stream_stats, track_details};
 use crate::shared::transport::{
     Backdrops, COVER_FLIGHT, CoverFade, CoverRoom, ShellSwap, clock_ems, end_clock, fraction, like,
     moved, transport,
@@ -915,6 +915,18 @@ impl FullscreenView {
                         )
                         .children(source),
                 )
+                .children(stream_stats(track, &self.playback, cx).map(|stats| {
+                    div()
+                        .id("fullscreen-stats")
+                        .role(Role::Label)
+                        .w_full()
+                        .flex()
+                        .justify_center()
+                        .text_size(theme.text(Text::Small))
+                        .text_color(shared::quiet(&theme))
+                        .when(shadowed, |this| this.text_shadow(shadow))
+                        .child(stats.long)
+                }))
             })
             .children(self.adder(cx))
     }

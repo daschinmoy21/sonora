@@ -146,6 +146,61 @@ pub struct Details {
     pub loudness: Option<Loudness>,
     /// The artist and title, which a plain download's file is named after.
     pub label: Option<String>,
+    /// The original file's format as the server indexed it, for the stats the player shows.
+    pub format: Format,
+}
+
+/// The original file's format as the server indexed it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Format {
+    /// The file's extension, such as `flac`.
+    pub suffix: Option<String>,
+    pub kbps: Option<u32>,
+    pub depth: Option<u8>,
+    pub rate: Option<u32>,
+}
+
+impl Format {
+    /// What the stream is encoded as. A conversion Sonora asks for names its own codec and
+    /// bitrate; otherwise the original file's figures stand.
+    pub fn encoding(&self, transcode: music::Transcode) -> Option<music::Encoding> {
+        use music::Encoding;
+        if let Some(codec) = transcode.codec {
+            let kbps = transcode.bitrate.or(self.kbps)?;
+            return Some(match codec {
+                Codec::Mp3 => Encoding::Mp3 { kbps },
+                Codec::Opus => Encoding::Opus { kbps },
+                Codec::Aac => Encoding::Aac { kbps },
+            });
+        }
+        let suffix = self.suffix.as_deref()?.to_ascii_lowercase();
+        let lossy_kbps = || transcode.bitrate.or(self.kbps);
+        Some(match suffix.as_str() {
+            "flac" if transcode.bitrate.is_none() => Encoding::Flac {
+                depth: self.depth.unwrap_or(16),
+                rate: self.rate?,
+            },
+            "wav" | "aiff" | "aif" if transcode.bitrate.is_none() => Encoding::Pcm {
+                depth: self.depth.unwrap_or(16),
+            },
+            "m4a" | "alac" if self.depth.is_some() && transcode.bitrate.is_none() => {
+                Encoding::Alac { depth: self.depth? }
+            }
+            "mp3" => Encoding::Mp3 {
+                kbps: lossy_kbps()?,
+            },
+            "ogg" | "oga" => Encoding::Vorbis {
+                kbps: lossy_kbps()?,
+            },
+            "opus" => Encoding::Opus {
+                kbps: lossy_kbps()?,
+            },
+            "m4a" | "aac" | "mp4" => Encoding::Aac {
+                kbps: lossy_kbps()?,
+            },
+            _ => return None,
+        })
+    }
 }
 
 /// The ids a paged listing already holds, so a repeat page tells it apart from fresh rows. Some
@@ -1976,10 +2031,17 @@ impl SubsonicClient {
             Some(artist) if !artist.is_empty() => format!("{artist} - {}", song.title.trim()),
             _ => song.title.trim().to_owned(),
         };
+        let format = Format {
+            suffix: song.suffix.clone(),
+            kbps: song.bit_rate.and_then(|kbps| u32::try_from(kbps).ok()),
+            depth: song.bit_depth.and_then(|depth| u8::try_from(depth).ok()),
+            rate: song.sampling_rate.and_then(|rate| u32::try_from(rate).ok()),
+        };
         Details {
             duration,
             loudness,
             label: Some(label),
+            format,
         }
     }
 }
