@@ -163,6 +163,16 @@ impl Router {
         if lanes.is_empty() {
             return None;
         }
+        // A track of All accounts already plays from its own account, so only the sources the
+        // listener ranked above that account are asked.
+        let own = music::combined::split(&id).map(|(slug, _)| slug);
+        let lanes: Vec<Lane> = lanes
+            .into_iter()
+            .take_while(|lane| Some(lane.slug.as_str()) != own)
+            .collect();
+        if lanes.is_empty() {
+            return None;
+        }
         let target = Target::of(track);
         let search = async {
             for lane in &lanes {
@@ -321,6 +331,7 @@ impl Sources {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let wanted = self.settings.read(cx).playback_sources().to_vec();
+        combined::set_order(wanted.clone());
         let browsing = self.session.read(cx).provider_slug();
         let local_ready = self.session.read(cx).local_client().is_some();
         if wanted == self.wanted

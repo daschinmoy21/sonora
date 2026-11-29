@@ -603,7 +603,12 @@ impl Render for LoginView {
         // the sign-in screen offers each provider once, through the account that is signing in or
         // failed to, else the first one listed
         let mut providers: Vec<ProviderInfo> = Vec::new();
-        for info in self.session.read(cx).providers() {
+        for info in self
+            .session
+            .read(cx)
+            .providers()
+            .filter(|info| info.slug != music::combined::SLUG)
+        {
             match providers.iter().position(|shown| shown.kind == info.kind) {
                 Some(at) if info.pending || info.error.is_some() => providers[at] = info,
                 Some(_) => {}

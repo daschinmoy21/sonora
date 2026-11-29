@@ -132,7 +132,7 @@ fn main() -> ExitCode {
             spotify::SpotifyProvider::from_env()
                 .with_browser_confirmation(|| i18n::t!("login-browser-confirmed").to_string()),
         );
-        let providers: Vec<Arc<dyn music::MusicProvider>> = vec![
+        let mut providers: Vec<Arc<dyn music::MusicProvider>> = vec![
             Arc::new(youtube::YouTubeProvider::new()),
             spotify.clone(),
             Arc::new(apple::AppleProvider::new()),
@@ -142,6 +142,7 @@ fn main() -> ExitCode {
             Arc::new(deezer::DeezerProvider::new()),
             Arc::new(tidal::TidalProvider::new()),
         ];
+        providers.push(Arc::new(combined::Combined::new(providers.clone())));
         let local_provider: Arc<dyn music::MusicProvider> = Arc::new(local::LocalProvider::new(
             dirs::cache_dir()
                 .unwrap_or_else(std::env::temp_dir)

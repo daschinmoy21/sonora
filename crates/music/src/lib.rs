@@ -4,6 +4,7 @@
 //! one, so `state` and `views` depend on the contract and never on a provider.
 
 pub mod calendar;
+pub mod combined;
 pub mod connect;
 pub mod cover;
 pub mod credentials;

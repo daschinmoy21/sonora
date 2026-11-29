@@ -39,6 +39,8 @@ impl SettingsView {
         let mut candidates: Vec<Candidate> = session
             .providers()
             .filter(|info| info.stored || !info.spare)
+            // All accounts is every account at once, not a source of its own
+            .filter(|info| info.slug != music::combined::SLUG)
             .map(|info| {
                 let label = crate::shared::account_label(&info).filter(|_| info.several);
                 let name = match label {

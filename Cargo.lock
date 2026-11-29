@@ -1278,6 +1278,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "combined"
+version = "0.51.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "log",
+ "logic",
+ "music",
+ "tokio",
+]
+
+[[package]]
 name = "compression-codecs"
 version = "0.4.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7292,6 +7305,7 @@ dependencies = [
  "apple",
  "block2 0.6.2",
  "cli",
+ "combined",
  "deezer",
  "dirs 7.0.0",
  "embed",
@@ -7516,6 +7530,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "cli",
+ "combined",
  "dirs 7.0.0",
  "discord-rich-presence",
  "embed",

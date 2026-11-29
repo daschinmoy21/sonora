@@ -789,7 +789,11 @@ impl SettingsView {
             None => info.active && !signed_out && !offline,
         };
         let mut groups: Vec<Vec<state::ProviderInfo>> = Vec::new();
-        for info in session.providers() {
+        // All accounts signs in to nothing of its own, so it has no card to manage
+        for info in session
+            .providers()
+            .filter(|info| info.slug != music::combined::SLUG)
+        {
             match groups.iter_mut().find(|group| group[0].kind == info.kind) {
                 Some(group) => group.push(info),
                 None => groups.push(vec![info]),

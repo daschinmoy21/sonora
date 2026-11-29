@@ -430,7 +430,12 @@ impl Session {
                     shown.push((index, accounts > 1));
                 }
             }
-            if !empty && let Some(&index) = slots.iter().find(|&&index| !stored[index]) {
+            // an account that cannot be signed in to by itself, as All accounts, shows only
+            // once it has something to open
+            if !empty
+                && let Some(&index) = slots.iter().find(|&&index| !stored[index])
+                && !self.providers[index].sign_in_options().is_empty()
+            {
                 shown.push((index, accounts > 1));
             }
         }

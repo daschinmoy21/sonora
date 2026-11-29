@@ -26,6 +26,7 @@ icons = { path = "crates/icons" }
 input = { path = "crates/input" }
 jellyfin = { path = "crates/jellyfin" }
 local = { path = "crates/local" }
+combined = { path = "crates/combined" }
 logic = { path = "crates/logic" }
 lyric-sources = { path = "crates/lyric-sources" }
 lyrics = { path = "crates/lyrics" }
