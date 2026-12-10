@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ui::{
-    ActiveTheme as _, Card, Deck, DraggedPin, Edge, MenuItem, Panel, Picker, Pin, PinKind,
+    ActiveTheme as _, Card, Deck, DraggedPin, Edge, Kbd, MenuItem, Panel, Picker, Pin, PinKind,
     Pinnable as _, Popup, SNUG, Scroller, Shield, Side, Spot, Text, Vacancy, drop_gap, drop_into,
     drop_marker,
 };
@@ -19,8 +19,11 @@ use router::{
     Destination, LibraryTab, NavEntry, Navigation, NavigationEvent, SettingsPage, navigate,
     open_settings,
 };
-use state::{AppSettings, Leaving, Library, Origin, PinSort, Pins, Playback, Shelf, Sonora};
+use state::{
+    AppSettings, Leaving, Library, Origin, PinSort, Pins, Playback, SessionState, Shelf, Sonora,
+};
 
+use super::Hints;
 use crate::shared::menus::{ItemMenu, item_menu};
 use crate::shared::nav::{entry_shown, nav_icon, nav_row};
 use crate::shared::pins::leaving;
@@ -143,6 +146,8 @@ impl SidebarLeft {
         cx.observe(&soulseek, |_, _, cx| cx.notify()).detach();
         let chrome = super::Chrome::entity(cx);
         cx.observe(&chrome, |_, _, cx| cx.notify()).detach();
+        let hints = Hints::entity(cx);
+        cx.observe(&hints, |_, _, cx| cx.notify()).detach();
         let me = cx.entity_id();
         let playlist_scrollbar = cx.new(|_| ui::Scrollbar::inset().watching(me));
         let scrollbar = cx.new(|_| {
@@ -357,12 +362,6 @@ impl SidebarLeft {
 
     /// The navigation entries the listener has not hidden, on the rail and in the full sidebar alike.
     fn navigation(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let shown = |range: std::ops::Range<usize>, cx: &App| -> Vec<usize> {
-            range
-                .filter(|index| entry_shown(NAV[*index].0, self.settings.read(cx)))
-                .filter(|index| NAV[*index].0 != NavEntry::Soulseek || soulseek_set_up(cx))
-                .collect()
-        };
         let top = shown(0..TOP, cx);
         let library = shown(TOP..NAV.len(), cx);
         let mut rows = Vec::new();
@@ -753,21 +752,41 @@ impl SidebarLeft {
             true => theme.foreground,
             false => theme.muted_foreground,
         };
-        let row = match self.folded() {
+        // While Ctrl is held each row shows the digit that opens it with Ctrl.
+        let number = Hints::entity(cx)
+            .read(cx)
+            .holding()
+            .then(|| {
+                shown(0..NAV.len(), cx)
+                    .iter()
+                    .position(|shown| *shown == index)
+            })
+            .flatten()
+            .filter(|position| *position < 9)
+            .map(|position| SharedString::from((position + 1).to_string()));
+        let folded = self.folded();
+        let row = match folded {
             true => nav_icon(index, key, icon, tint, accent),
             false => nav_row(index, key, tint, accent).icon(icon),
         };
 
-        row.lit(active, accent)
+        let row = row
+            .lit(active, accent)
             .when(active, |button| button.aria_selected(true))
-            .on_click(
-                move |_, window, cx| match (entry, destination.in_settings()) {
-                    (NavEntry::Search, _) => window.dispatch_action(Box::new(OpenSearch), cx),
-                    (_, true) => open_settings(cx),
-                    (_, false) => navigate(destination.clone(), cx),
-                },
-            )
-            .into_any_element()
+            .when_some(number.clone().filter(|_| !folded), |button, number| {
+                button.aside(Kbd::new(number))
+            })
+            .on_click(move |_, window, cx| go(index, window, cx));
+        match (folded, number) {
+            (true, Some(number)) => div()
+                .relative()
+                .flex()
+                .justify_center()
+                .child(row)
+                .child(Kbd::new(number).absolute().top_0().right_0())
+                .into_any_element(),
+            _ => row.into_any_element(),
+        }
     }
 
     /// Whether `target` takes the dragged `song`: a playlist the listener may edit, on the same
@@ -985,6 +1004,41 @@ impl Render for SidebarLeft {
 /// How wide the left sidebar stands from its saved width, which the settings rail matches.
 pub(crate) fn sidebar_width(settings: &AppSettings) -> Pixels {
     px(settings.sidebar_width()).clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
+/// The indices into `NAV` within `range` that the sidebar shows now, in order.
+fn shown(range: std::ops::Range<usize>, cx: &App) -> Vec<usize> {
+    let settings = Sonora::global(cx).settings.read(cx);
+    range
+        .filter(|index| entry_shown(NAV[*index].0, settings))
+        .filter(|index| NAV[*index].0 != NavEntry::Soulseek || soulseek_set_up(cx))
+        .collect()
+}
+
+/// Opens the page of the `NAV` row at `index`, as a click on the row does.
+fn go(index: usize, window: &mut Window, cx: &mut App) {
+    let (entry, _, destination) = NAV[index].clone();
+    match (entry, destination.in_settings()) {
+        (NavEntry::Search, _) => window.dispatch_action(Box::new(OpenSearch), cx),
+        (_, true) => open_settings(cx),
+        (_, false) => navigate(destination, cx),
+    }
+}
+
+/// Opens the `position`th navigation row the sidebar shows, counting from 0, for Ctrl with a
+/// digit. Returns false when there is no such row or nobody is signed in to navigate.
+pub(crate) fn open_nav(position: usize, window: &mut Window, cx: &mut App) -> bool {
+    let signed_in = !matches!(
+        Sonora::global(cx).session.read(cx).state(),
+        SessionState::SignedOut | SessionState::Restoring | SessionState::Authorizing(_)
+    );
+    let Some(index) = shown(0..NAV.len(), cx).get(position).copied() else {
+        return false;
+    };
+    if signed_in {
+        go(index, window, cx);
+    }
+    signed_in
 }
 
 /// One pinned cover's glance plus the rail's padding and border.

@@ -1,5 +1,6 @@
 mod aside;
 mod downloads;
+mod hints;
 pub(crate) mod jam;
 pub(crate) mod members;
 mod notice;
@@ -19,6 +20,7 @@ mod toolbar;
 pub(crate) mod tools;
 
 pub(crate) use aside::{Aside, VerseLook, verse, verse_gap, verse_sizes};
+pub(crate) use hints::Hints;
 pub(crate) use jam::{JamCode, JamInvite, JamJoin};
 pub(crate) use members::Members;
 pub(crate) use notice::AppNotice;

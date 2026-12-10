@@ -20,8 +20,8 @@ use ui::{
 };
 
 use crate::chrome::{
-    Busy, JamCode, JamInvite, JamJoin, PlayerBar, SessionCode, SessionJoin, ThemeInvite, TitleBar,
-    TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
+    Busy, Hints, JamCode, JamInvite, JamJoin, PlayerBar, SessionCode, SessionJoin, ThemeInvite,
+    TitleBar, TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
 };
 use crate::screens::search::SearchView;
 use crate::screens::settings::SettingsHeader;
@@ -1590,7 +1590,8 @@ impl Render for Root {
             .children(self.dialogs.views())
             .child(self.jam_invite.clone())
             .child(self.theme_invite.clone())
-            .child(self.powerbar.clone());
+            .child(self.powerbar.clone())
+            .child(Hints::entity(cx));
 
         let root = div()
             .relative()
@@ -1609,7 +1610,11 @@ impl Render for Root {
                 this.bg(theme.background)
             })
             .text_color(theme.foreground)
-            .capture_any_mouse_down(|_, window, cx| {
+            .on_modifiers_changed(|event, _, cx| {
+                Hints::entity(cx).update(cx, |hints, cx| hints.modifiers(event, cx));
+            })
+            .capture_any_mouse_down(|event, window, cx| {
+                Hints::entity(cx).update(cx, |hints, cx| hints.mouse_down(event, cx));
                 if ui::cancel_middle_scroll(cx) {
                     window.refresh();
                     cx.stop_propagation();

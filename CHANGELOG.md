@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Tap Ctrl to label every clickable thing on screen with a few letters, Vimium style, and type a label to click it.
+- Hold Ctrl to number the sidebar's pages, and press Ctrl with 1 to 9 to jump to one.
+
 ### Changed
 
 - Sonora is fully translated into every language it ships, with outdated strings brought up to date and long labels shortened to fit.

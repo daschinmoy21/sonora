@@ -77,8 +77,8 @@ fastrand = "2.5"
 futures = "0.3"
 gethostname = "1.1"
 fluent-bundle = "0.16"
-gpui = { git = "https://github.com/sonorahq/gpui", rev = "848bff5841bcd87266adf68d297c18d2000e4321" }
-gpui_platform = { git = "https://github.com/sonorahq/gpui", rev = "848bff5841bcd87266adf68d297c18d2000e4321", features = [
+gpui = { git = "https://github.com/daschinmoy21/gpui", rev = "cf383b373401921bd090e61514f66ed500a97cfe" }
+gpui_platform = { git = "https://github.com/daschinmoy21/gpui", rev = "cf383b373401921bd090e61514f66ed500a97cfe", features = [
     "font-kit",
     "wayland",
     "x11",
