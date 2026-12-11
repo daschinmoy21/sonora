@@ -271,6 +271,7 @@ settings-stream-stats = Stats for nerds
 settings-stream-stats-detail = Shows the playing track's codec, bit depth, sample rate and bitrate in the player
 settings-gapless-detail = Runs one track into the next without a pause, the way an album was sequenced
 settings-playback-sources-explanation = Tracks you play are taken from the first source below that has them, otherwise from the service you're browsing
+settings-playback-sources-explanation-all-accounts = Each song plays from the first account below that has it, otherwise from the account it came from. Move your server up to prefer its copies
 settings-playback-sources-empty = No sources yet, so every track plays from the service you're browsing
 settings-playback-sources-add = Add source
 settings-playback-source-in-use = In use

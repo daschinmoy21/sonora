@@ -9,6 +9,10 @@
 //! source that holds the track, and that engine's events come back under the original track's
 //! id. The queue, history, scrobbles and Discord status therefore never see the source's copy.
 //! A copy the source then fails to play falls back to the provider's own stream.
+//!
+//! While "All accounts" is browsed, every account in it is a source too, so a song plays from
+//! the first account in the order that holds it and from its own account otherwise. The ones
+//! the listener did not rank follow the ranked ones, servers before services.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -171,6 +175,7 @@ impl Router {
             .take_while(|lane| Some(lane.slug.as_str()) != own)
             .collect();
         if lanes.is_empty() {
+            self.remember(&id, None);
             return None;
         }
         let target = Target::of(track);
@@ -318,6 +323,19 @@ impl Sources {
         self.router.lanes()
     }
 
+    /// Every source in the order they are asked, signed in or not: the ranked ones, and while
+    /// "All accounts" is browsed the rest of its accounts after them.
+    pub fn order(&self) -> &[String] {
+        &self.wanted
+    }
+
+    /// Whether `slug` is a source only by being one of the accounts "All accounts" opened, and
+    /// so stays in the order even when taken off the ranking.
+    pub fn in_all_accounts(&self, slug: &str) -> bool {
+        self.browsing == Some(music::combined::SLUG)
+            && combined::members().iter().any(|held| held == slug)
+    }
+
     /// The name of the source track `id` plays from, when a source rather than its own
     /// provider serves it.
     pub fn serving(&self, id: &str) -> Option<&'static str> {
@@ -330,9 +348,10 @@ impl Sources {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        let wanted = self.settings.read(cx).playback_sources().to_vec();
-        combined::set_order(wanted.clone());
+        let ranked = self.settings.read(cx).playback_sources().to_vec();
+        combined::set_order(ranked.clone());
         let browsing = self.session.read(cx).provider_slug();
+        let wanted = order(ranked, browsing);
         let local_ready = self.session.read(cx).local_client().is_some();
         if wanted == self.wanted
             && browsing == self.browsing
@@ -430,6 +449,20 @@ impl Sources {
             .collect();
         self.router.set_lanes(lanes);
     }
+}
+
+/// The sources in the order they are asked. While "All accounts" is browsed every account it
+/// opened is one, those the listener did not rank following the ranked ones in the order "All
+/// accounts" keeps them, so with nothing ranked a server is asked before a service.
+fn order(mut ranked: Vec<String>, browsing: Option<&str>) -> Vec<String> {
+    if browsing == Some(music::combined::SLUG) {
+        for slug in combined::members() {
+            if !ranked.contains(&slug) {
+                ranked.push(slug);
+            }
+        }
+    }
+    ranked
 }
 
 // ── The routed engine ───────────────────────────────────────────────────────────────────────

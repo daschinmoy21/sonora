@@ -277,6 +277,14 @@ pub trait MusicApi: Send + Sync {
 
     async fn playlists(&self) -> Result<Vec<Playlist>>;
 
+    /// The listener's liked songs as a playlist, for a service whose Songs page is its likes and
+    /// which also serves them as a playlist. "All accounts" lists it beside the playlists, since
+    /// its own Songs page holds every account's songs together. `None` for a provider without
+    /// one, or while nobody is signed in.
+    async fn liked_playlist(&self) -> Option<Playlist> {
+        None
+    }
+
     /// Refreshes named playlists independently, leaving failed snapshots out of the result.
     async fn playlist_snapshots(&self, _ids: Vec<String>) -> Option<Vec<Playlist>> {
         None

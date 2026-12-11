@@ -34,9 +34,18 @@ const OPEN_WAIT: Duration = Duration::from_secs(20);
 /// a song the library keeps. Accounts it does not name follow, servers before services.
 static ORDER: RwLock<Vec<String>> = RwLock::new(Vec::new());
 
+/// The accounts "All accounts" opened last, in the order their copies win.
+static OPENED: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
 /// Keeps the listener's ranking of their accounts for the next time "All accounts" opens.
 pub fn set_order(slugs: Vec<String>) {
     *ORDER.write().unwrap() = slugs;
+}
+
+/// The accounts "All accounts" opened last, highest-ranked first: the ones the listener ranked
+/// in their order, then the rest with servers before services.
+pub fn members() -> Vec<String> {
+    OPENED.read().unwrap().clone()
 }
 
 pub struct Combined {
@@ -157,6 +166,10 @@ impl MusicProvider for Combined {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
+        *OPENED.write().unwrap() = opened
+            .iter()
+            .map(|(account, _)| account.slug().to_owned())
+            .collect();
         let capabilities: Vec<Capabilities> = opened
             .iter()
             .map(|(_, session)| session.capabilities)

@@ -471,7 +471,19 @@ impl MusicApi for Merged {
     }
 
     async fn playlists(&self) -> Result<Vec<Playlist>> {
-        let answers = self.each(|member| Box::pin(member.api.playlists())).await;
+        // A service's likes are its Songs page on its own, but here Songs holds every account's
+        // songs, so they come first among its playlists instead.
+        let answers = self
+            .each(|member| {
+                Box::pin(async move {
+                    let (liked, playlists) =
+                        futures::join!(member.api.liked_playlist(), member.api.playlists());
+                    let mut playlists = playlists?;
+                    playlists.splice(0..0, liked);
+                    Ok(playlists)
+                })
+            })
+            .await;
         Ok(merge::playlists(Self::gather(answers)?))
     }
 

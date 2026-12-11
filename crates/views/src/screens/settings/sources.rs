@@ -87,9 +87,10 @@ impl SettingsView {
         }
     }
 
-    /// Saves the ranked sources after `change` edits them.
+    /// Saves the ranked sources after `change` edits them. While "All accounts" is browsed the
+    /// change starts from every account in their order, so moving one ranks them all as shown.
     fn change_sources(&mut self, change: impl FnOnce(&mut Vec<String>), cx: &mut Context<Self>) {
-        let mut sources = self.settings.read(cx).playback_sources().to_vec();
+        let mut sources = Sonora::global(cx).sources.read(cx).order().to_vec();
         change(&mut sources);
         self.settings.update(cx, |settings, cx| {
             settings.set_playback_sources(sources, cx)
@@ -101,7 +102,7 @@ impl SettingsView {
     /// ranked yet.
     pub(super) fn playback_sources(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
-        let ranked = self.settings.read(cx).playback_sources().to_vec();
+        let ranked = Sonora::global(cx).sources.read(cx).order().to_vec();
         let candidates = self.source_candidates(cx);
         let total = ranked.len();
         let entries: Vec<AnyElement> = ranked
@@ -140,7 +141,11 @@ impl SettingsView {
                 .items(addable),
             )
         });
-        let explanation = t!("settings-playback-sources-explanation");
+        let all_accounts = self.session.read(cx).provider_slug() == Some(music::combined::SLUG);
+        let explanation = match all_accounts {
+            true => t!("settings-playback-sources-explanation-all-accounts"),
+            false => t!("settings-playback-sources-explanation"),
+        };
 
         div()
             .flex()
@@ -231,14 +236,15 @@ impl SettingsView {
                 this.change_sources(|sources| shift(sources, &slug, 1), cx);
             }))
         };
-        let remove = {
+        // An account of All accounts stays a source while it is browsed, so it can only move.
+        let remove = (!Sonora::global(cx).sources.read(cx).in_all_accounts(slug)).then(|| {
             let slug = slug.to_owned();
             button("remove", "icons/x.svg", "settings-playback-source-remove").on_click(
                 cx.listener(move |this, _, _, cx| {
                     this.change_sources(|sources| sources.retain(|held| *held != slug), cx);
                 }),
             )
-        };
+        });
 
         div()
             .id(SharedString::from(format!("playback-source-{slug}")))
@@ -284,7 +290,7 @@ impl SettingsView {
                     .gap_1()
                     .child(up)
                     .child(down)
-                    .child(remove),
+                    .children(remove),
             )
             .into_any_element()
     }

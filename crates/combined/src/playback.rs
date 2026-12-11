@@ -1,8 +1,12 @@
 //! Plays each track on the engine of the account it came from. Every account's engine starts the
 //! first time one of its tracks is asked for, and only the engine playing now is heard from,
 //! with its ids put back in "All accounts" terms.
+//!
+//! An account that refuses to stream, such as YouTube asking for a sign-in, only loses its own
+//! tracks: each is reported unavailable, so playback moves on and the other accounts keep
+//! playing, where on its own the account would stop playback altogether.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -41,6 +45,8 @@ impl PlaybackFactory for Factory {
             members: self.members.clone(),
             engines: Mutex::new(HashMap::new()),
             current: Mutex::new(None),
+            loaded: Mutex::new(None),
+            refusing: Mutex::new(HashSet::new()),
             gain: AtomicU32::new(config.gain.to_bits()),
             config,
             handle: self.handle.clone(),
@@ -59,6 +65,10 @@ struct Shared {
     engines: Mutex<HashMap<String, Box<dyn Player>>>,
     /// The account whose engine plays now.
     current: Mutex<Option<String>>,
+    /// The "All accounts" id of the track loaded last, which a refusal is reported against.
+    loaded: Mutex<Option<String>>,
+    /// The accounts that refused to stream, whose tracks are reported unavailable from then on.
+    refusing: Mutex<HashSet<String>>,
     gain: AtomicU32,
     config: PlaybackConfig,
     handle: tokio::runtime::Handle,
@@ -112,10 +122,49 @@ impl Shared {
         }
     }
 
+    /// Loads track `id` of account `slug` with `load`, or reports it unavailable at once when
+    /// that account refused to stream.
+    fn open(&self, track_id: &str, slug: &str, load: impl FnOnce() -> Result<()>) -> Result<()> {
+        *self.loaded.lock().unwrap() = Some(track_id.to_owned());
+        if !self.refusing.lock().unwrap().contains(slug) {
+            return load();
+        }
+        let unavailable = PlaybackEvent::Unavailable {
+            id: split(track_id).map(|(_, id)| id.to_owned()),
+            timed_out: false,
+        };
+        self.tx.send((slug.to_owned(), unavailable)).ok();
+        Ok(())
+    }
+
+    /// Notes that account `slug` refused to stream, and reports its track unavailable when it is
+    /// the one heard, rather than passing on a refusal that would stop every account.
+    fn refused(&self, slug: &str) -> Option<PlaybackEvent> {
+        if self.refusing.lock().unwrap().insert(slug.to_owned()) {
+            log::warn!("combined: {slug} refuses to stream, so its tracks are skipped");
+        }
+        if self.current.lock().unwrap().as_deref() != Some(slug) {
+            return None;
+        }
+        let id = self
+            .loaded
+            .lock()
+            .unwrap()
+            .clone()
+            .filter(|id| split(id).is_some_and(|(owner, _)| owner == slug));
+        Some(PlaybackEvent::Unavailable {
+            id,
+            timed_out: false,
+        })
+    }
+
     /// Puts an event from account `slug`'s engine in "All accounts" terms, or drops it when that
     /// engine is not the one heard.
     fn translate(&self, slug: &str, event: PlaybackEvent) -> Option<PlaybackEvent> {
         let tag = |id: Option<String>| id.map(|id| join(slug, &id));
+        if matches!(event, PlaybackEvent::Gated | PlaybackEvent::Refused) {
+            return self.refused(slug);
+        }
         match event {
             PlaybackEvent::Signal { id, track } => {
                 return Some(PlaybackEvent::Signal {
@@ -165,18 +214,25 @@ impl Player for Dispatch {
     fn load(&self, track_id: &str, at: Duration, seamless: bool) -> Result<()> {
         let (slug, id) = parts(track_id)?;
         let same = self.0.switch_to(slug);
-        self.0
-            .with(slug, |engine| engine.load(id, at, seamless && same))?
+        self.0.open(track_id, slug, || {
+            self.0
+                .with(slug, |engine| engine.load(id, at, seamless && same))?
+        })
     }
 
     fn load_paused_at(&self, track_id: &str, at: Duration) -> Result<()> {
         let (slug, id) = parts(track_id)?;
         self.0.switch_to(slug);
-        self.0.with(slug, |engine| engine.load_paused_at(id, at))?
+        self.0.open(track_id, slug, || {
+            self.0.with(slug, |engine| engine.load_paused_at(id, at))?
+        })
     }
 
     fn preload(&self, track_id: &str, segue: bool) -> Result<()> {
         let (slug, id) = parts(track_id)?;
+        if self.0.refusing.lock().unwrap().contains(slug) {
+            return Ok(());
+        }
         let same = self.0.current.lock().unwrap().as_deref() == Some(slug);
         self.0
             .with(slug, |engine| engine.preload(id, segue && same))?

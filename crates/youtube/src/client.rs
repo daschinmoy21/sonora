@@ -315,6 +315,26 @@ impl MusicApi for YouTubeClient {
             .collect())
     }
 
+    /// Liked Music, which YouTube serves as a playlist only to a signed-in listener, so a guest
+    /// has none.
+    async fn liked_playlist(&self) -> Option<Playlist> {
+        let detail = match self.api.playlist_page(LIKED_SONGS).await {
+            Ok(detail) => detail,
+            Err(error) => {
+                log::debug!("youtube: no Liked Music playlist: {error:#}");
+                return None;
+            }
+        };
+        let mut playlist = wire::playlist_detail(detail).playlist;
+        // Songs join it by being liked, never by hand, and it cannot be renamed or deleted.
+        playlist.read_only = true;
+        playlist.owned = false;
+        if playlist.owner.is_empty() {
+            playlist.owner = self.account.clone();
+        }
+        Some(playlist)
+    }
+
     async fn create_playlist(&self, name: &str) -> Result<String> {
         self.api.create_playlist(name).await
     }
