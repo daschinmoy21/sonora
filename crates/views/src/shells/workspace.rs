@@ -6,7 +6,7 @@ use gpui::{
     AnyView, App, Context, Corners, Div, Entity, FocusHandle, Pixels, Render, SpringConfig,
     StyleRefinement, px,
 };
-use gpui::{Window, deferred, div, linear_color_stop, linear_gradient};
+use gpui::{Window, canvas, deferred, div, linear_color_stop, linear_gradient};
 use input::WORKSPACE_CONTEXT;
 use state::{AppSettings, Playback, Queue, SideTab, Sonora};
 use ui::{
@@ -16,7 +16,7 @@ use ui::{
 
 use crate::chrome::{
     AppNotice, Chrome, Held, PlayerBar, SidebarLeft, SidebarRight, SwipeCue, TitleBarOptions,
-    sheet_frame,
+    scrolling, sheet_frame,
 };
 use crate::shared::menus::CardMenu;
 use crate::shells::Shell;
@@ -557,6 +557,15 @@ impl Render for Workspace {
                             .when(floating, |this| {
                                 this.child(island_fade(bar_height, window, cx))
                             })
+                            // Where the sheet lies, for the keys that scroll the page.
+                            .child(
+                                canvas(
+                                    |bounds, _, cx| scrolling::set_sheet(bounds, cx),
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
                             .child(self.swipe_cue.clone())
                             .child(sheet_frame(corners, edges, cx)),
                     )

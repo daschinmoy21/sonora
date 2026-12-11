@@ -20,6 +20,8 @@ const APP_ICON: &str = "brand/sonora.svg";
 const AVATAR: f32 = 1.2;
 const LICENSE_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
 const SOURCE_URL: &str = "https://github.com/sonorahq/sonora";
+/// Where this fork publishes its builds, the same releases the update check reads.
+const RELEASES_URL: &str = "https://github.com/daschinmoy21/sonora/releases";
 
 #[derive(Clone, Copy)]
 struct Member {
@@ -74,7 +76,12 @@ impl SettingsView {
         vec![
             Group::new("settings-group-updates")
                 .rows([Slot::Version, Slot::Updates].into_iter().chain(itself)),
-            Group::new("settings-group-project").rows([Slot::Log, Slot::License, Slot::Source]),
+            Group::new("settings-group-project").rows([
+                Slot::Log,
+                Slot::License,
+                Slot::Source,
+                Slot::Releases,
+            ]),
         ]
     }
 
@@ -241,6 +248,12 @@ impl SettingsView {
     pub(super) fn source_row(&self, cx: &mut Context<Self>) -> AnyElement {
         outward("source", t!("settings-source"), None, cx)
             .on_click(|_, _, cx| cx.open_url(SOURCE_URL))
+            .into_any_element()
+    }
+
+    pub(super) fn releases_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        outward("releases", t!("settings-releases"), None, cx)
+            .on_click(|_, _, cx| cx.open_url(RELEASES_URL))
             .into_any_element()
     }
 

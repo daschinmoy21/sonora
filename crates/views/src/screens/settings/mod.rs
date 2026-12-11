@@ -195,6 +195,7 @@ enum Slot {
     Log,
     License,
     Source,
+    Releases,
 }
 
 /// What a tab scrolls to once it is laid out.
@@ -1372,6 +1373,7 @@ impl SettingsView {
             Slot::Log => (t!("settings-log"), t!("settings-log-detail")),
             Slot::License => (t!("settings-license"), t!("settings-license-detail")),
             Slot::Source => (t!("settings-source"), t!("settings-source-detail")),
+            Slot::Releases => (t!("settings-releases"), t!("settings-releases-detail")),
         };
         Some(meta)
     }
@@ -1480,6 +1482,7 @@ impl SettingsView {
             Slot::Log => self.log_row(cx),
             Slot::License => self.license_row(cx),
             Slot::Source => self.source_row(cx),
+            Slot::Releases => self.releases_row(cx),
         }
     }
 

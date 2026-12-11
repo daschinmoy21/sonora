@@ -2,9 +2,10 @@ use gpui::{AnyView, Context, Entity, MouseButton, NavigationDirection, Render, T
 use gpui::{App, Font, FontFallbacks, SharedString, StyleRefinement, font, prelude::*};
 use gpui::{Pixels, Window, deferred, div};
 use input::{
-    CloseWindow, MinimizeWindow, NavigateBack, NavigateForward, OpenFilter, OpenSearch,
-    OpenSettings, Refresh, ShowMembers, ToggleFullscreen, ToggleLyrics, TogglePowerbar,
-    ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
+    CloseWindow, HalfPageDown, HalfPageUp, MinimizeWindow, NavigateBack, NavigateForward,
+    OpenFilter, OpenSearch, OpenSettings, Refresh, ScrollDown, ScrollLeft, ScrollRight,
+    ScrollToBottom, ScrollToTop, ScrollUp, ShowMembers, ToggleFullscreen, ToggleLyrics,
+    TogglePowerbar, ToggleQueue, ToggleWindowFullscreen, ZoomWindow,
 };
 use router::{Destination, NavigationEvent, back, forward, navigate};
 use state::{
@@ -19,6 +20,7 @@ use ui::{
     ThemeKind, Themed, clear_listing,
 };
 
+use crate::chrome::scrolling::{Scroll, scroll};
 use crate::chrome::{
     Busy, Hints, JamCode, JamInvite, JamJoin, PlayerBar, SessionCode, SessionJoin, ThemeInvite,
     TitleBar, TitleBarEvent, TitleBarOptions, ToastStack, Toolbar, Tooled,
@@ -1651,6 +1653,14 @@ impl Render for Root {
             )
             .on_action(cx.listener(|_, _: &NavigateBack, _, cx| back(cx)))
             .on_action(cx.listener(|_, _: &NavigateForward, _, cx| forward(cx)))
+            .on_action(|_: &ScrollDown, window, cx| scroll(Scroll::Down, window, cx))
+            .on_action(|_: &ScrollUp, window, cx| scroll(Scroll::Up, window, cx))
+            .on_action(|_: &ScrollLeft, window, cx| scroll(Scroll::Left, window, cx))
+            .on_action(|_: &ScrollRight, window, cx| scroll(Scroll::Right, window, cx))
+            .on_action(|_: &HalfPageDown, window, cx| scroll(Scroll::HalfDown, window, cx))
+            .on_action(|_: &HalfPageUp, window, cx| scroll(Scroll::HalfUp, window, cx))
+            .on_action(|_: &ScrollToTop, window, cx| scroll(Scroll::Top, window, cx))
+            .on_action(|_: &ScrollToBottom, window, cx| scroll(Scroll::Bottom, window, cx))
             .on_action(cx.listener(|this, _: &OpenFilter, window, cx| this.open_filter(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSearch, _, cx| this.open_search(cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| this.open_settings(cx)))

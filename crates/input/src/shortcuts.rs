@@ -8,11 +8,12 @@ use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke, Opera
 use ui::{FORM_CONTEXT, INPUT_CONTEXT, MENU_CONTEXT, TABLE_CONTEXT};
 
 use crate::{
-    DecreaseFontSize, IncreaseFontSize, NavigateBack, NavigateForward, OpenFilter, OpenSearch,
-    OpenSettings, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT, SeekBack, SeekForward,
-    SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback, TogglePowerbar,
-    ToggleQueue, ToggleRepeat, ToggleShuffle, ToggleWindowFullscreen, VolumeDown, VolumeUp,
-    WORKSPACE_CONTEXT,
+    DecreaseFontSize, HalfPageDown, HalfPageUp, IncreaseFontSize, NavigateBack, NavigateForward,
+    OpenFilter, OpenSearch, OpenSettings, POWERBAR_CONTEXT, Refresh, ResetFontSize, SEARCH_CONTEXT,
+    ScrollDown, ScrollLeft, ScrollRight, ScrollToBottom, ScrollToTop, ScrollUp, SeekBack,
+    SeekForward, SongNext, SongPrevious, ToggleFullscreen, ToggleLyrics, TogglePlayback,
+    TogglePowerbar, ToggleQueue, ToggleRepeat, ToggleShuffle, ToggleWindowFullscreen, VolumeDown,
+    VolumeUp, WORKSPACE_CONTEXT,
 };
 
 /// The modifiers that make a keystroke a command rather than typing. A key pressed without any
@@ -39,17 +40,24 @@ type Bind = fn(&str, Option<&str>, &App) -> Option<KeyBinding>;
 pub enum Section {
     Playback,
     Navigation,
+    Scrolling,
     View,
 }
 
 impl Section {
-    pub const ALL: [Self; 3] = [Self::Playback, Self::Navigation, Self::View];
+    pub const ALL: [Self; 4] = [
+        Self::Playback,
+        Self::Navigation,
+        Self::Scrolling,
+        Self::View,
+    ];
 
     /// The Fluent key of the group's heading.
     pub fn key(self) -> &'static str {
         match self {
             Self::Playback => "keybinds-group-playback",
             Self::Navigation => "keybinds-group-navigation",
+            Self::Scrolling => "keybinds-group-scrolling",
             Self::View => "keybinds-group-view",
         }
     }
@@ -59,6 +67,7 @@ impl Section {
         match self {
             Self::Playback => "icons/play.svg",
             Self::Navigation => "icons/arrow-right-left.svg",
+            Self::Scrolling => "icons/arrow-up-down.svg",
             Self::View => "icons/monitor.svg",
         }
     }
@@ -216,7 +225,7 @@ const SHORTCUTS: &[Shortcut] = &[
         section: Section::Navigation,
         scope: Scope::Anywhere,
         bind: bind::<NavigateBack>,
-        defaults: &["alt-left", "back"],
+        defaults: &["alt-left", "back", "shift-h"],
         mac: &["cmd-["],
     },
     Shortcut {
@@ -225,7 +234,7 @@ const SHORTCUTS: &[Shortcut] = &[
         section: Section::Navigation,
         scope: Scope::Anywhere,
         bind: bind::<NavigateForward>,
-        defaults: &["alt-right", "forward"],
+        defaults: &["alt-right", "forward", "shift-l"],
         mac: &["cmd-]"],
     },
     Shortcut {
@@ -270,7 +279,79 @@ const SHORTCUTS: &[Shortcut] = &[
         section: Section::Navigation,
         scope: Scope::Anywhere,
         bind: bind::<Refresh>,
-        defaults: &["cmd-r", "ctrl-r"],
+        defaults: &["cmd-r", "ctrl-r", "r"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "scroll-down",
+        key: "keybind-scroll-down",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<ScrollDown>,
+        defaults: &["j"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "scroll-up",
+        key: "keybind-scroll-up",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<ScrollUp>,
+        defaults: &["k"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "scroll-left",
+        key: "keybind-scroll-left",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<ScrollLeft>,
+        defaults: &["h"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "scroll-right",
+        key: "keybind-scroll-right",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<ScrollRight>,
+        defaults: &["l"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "half-page-down",
+        key: "keybind-half-page-down",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<HalfPageDown>,
+        defaults: &["d"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "half-page-up",
+        key: "keybind-half-page-up",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<HalfPageUp>,
+        defaults: &["u"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "scroll-to-top",
+        key: "keybind-scroll-to-top",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<ScrollToTop>,
+        defaults: &["g g"],
+        mac: &[],
+    },
+    Shortcut {
+        id: "scroll-to-bottom",
+        key: "keybind-scroll-to-bottom",
+        section: Section::Scrolling,
+        scope: Scope::AwayFromText,
+        bind: bind::<ScrollToBottom>,
+        defaults: &["shift-g"],
         mac: &[],
     },
     Shortcut {
@@ -297,7 +378,8 @@ const SHORTCUTS: &[Shortcut] = &[
         section: Section::View,
         scope: Scope::Anywhere,
         bind: bind::<ToggleLyrics>,
-        defaults: &["l"],
+        // `l` scrolls right, as in Vim, so the lyrics take the `y` of their name.
+        defaults: &["y"],
         mac: &[],
     },
     Shortcut {
@@ -366,14 +448,15 @@ pub fn shown(id: &str, overrides: &BTreeMap<String, Vec<String>>) -> Option<Stri
 }
 
 /// The bindings of every shortcut, each to the user's keys or to its defaults. A saved key that
-/// does not parse, from a hand edit of `settings.json`, is skipped.
+/// does not parse, from a hand edit of `settings.json`, is skipped. A chord such as `g g` binds
+/// too, though settings can only record a single keystroke in its place.
 pub(crate) fn bindings(overrides: &BTreeMap<String, Vec<String>>, cx: &App) -> Vec<KeyBinding> {
     shortcuts()
         .flat_map(|shortcut| {
             shortcut
                 .keys(overrides)
                 .into_iter()
-                .filter(|key| parse(key).is_some())
+                .filter(|key| key.split(' ').all(|part| parse(part).is_some()))
                 .filter_map(|key| (shortcut.bind)(&key, shortcut.context(&key).as_deref(), cx))
         })
         .collect()

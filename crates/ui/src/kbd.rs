@@ -119,11 +119,17 @@ impl RenderOnce for Kbd {
         kbd.style().refine(&overrides);
         match spoken {
             Some(id) => {
-                let spelled = parts(&keystroke)
-                    .into_iter()
-                    .map(|part| label(part).to_string())
+                let spelled = keystroke
+                    .split(' ')
+                    .map(|one| {
+                        parts(one)
+                            .into_iter()
+                            .map(|part| label(part).to_string())
+                            .collect::<Vec<_>>()
+                            .join("+")
+                    })
                     .collect::<Vec<_>>()
-                    .join("+");
+                    .join(" ");
                 kbd.id(id)
                     .role(Role::Label)
                     .aria_value(spelled)
@@ -135,8 +141,12 @@ impl RenderOnce for Kbd {
 }
 
 /// The parts of `keystroke`, one per key, the modifiers in the order the platform writes them and
-/// the key last. A trailing `--` is the minus key after a modifier.
+/// the key last. A trailing `--` is the minus key after a modifier. A chord such as `g g` gives
+/// the parts of each of its keystrokes in turn.
 fn parts(keystroke: &str) -> Vec<&str> {
+    if keystroke.contains(' ') {
+        return keystroke.split(' ').flat_map(parts).collect();
+    }
     let mut parts: Vec<&str> = match keystroke.strip_suffix("--") {
         Some(head) => head.split('-').chain(["-"]).collect(),
         None if keystroke == "-" => vec!["-"],

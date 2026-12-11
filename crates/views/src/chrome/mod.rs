@@ -6,6 +6,7 @@ pub(crate) mod members;
 mod notice;
 mod output_picker;
 mod player_bar;
+pub(crate) mod scrolling;
 mod session;
 mod sessions_button;
 mod sheet;
