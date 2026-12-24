@@ -48,7 +48,8 @@ const OFFLINE: &str = "offline";
 pub(super) type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// One provider's card. A provider that keeps an account per server still draws one card, which
-/// stands for the account in use, or else the first one kept, or else the empty slot.
+/// stands for the account in use, or else one to sign in to again, or else the first one kept,
+/// or else the empty slot.
 pub(super) struct Account {
     slug: &'static str,
     name: &'static str,
@@ -67,6 +68,9 @@ pub(super) struct Account {
     guest: bool,
     active: bool,
     cancel: bool,
+    /// Whether "All accounts" left the account out because its sign-in was refused, so the card
+    /// asks for it again.
+    refused: bool,
     error: Option<Failure>,
 }
 
@@ -818,6 +822,7 @@ impl SettingsView {
                 let shown = group
                     .iter()
                     .position(&active)
+                    .or_else(|| group.iter().position(|info| info.refused))
                     .or_else(|| group.iter().position(|info| info.stored))
                     .unwrap_or(0);
                 let info = group.into_iter().nth(shown)?;
@@ -833,6 +838,7 @@ impl SettingsView {
                     stored: info.stored,
                     guest: info.guest,
                     cancel,
+                    refused: info.refused,
                     error,
                 })
             })
@@ -886,10 +892,10 @@ impl SettingsView {
     }
 
     /// A provider's card at `place`, its index and the length of the list. Clicking a provider
-    /// that is signed in but not in use switches to it, clicking one signed out starts its
-    /// sign-in, and one being signed in offers to stop. A provider that keeps an account per
-    /// server adds a plus button for another server and, once it has two, a menu to switch
-    /// between them.
+    /// that is signed in but not in use switches to it, clicking one signed out or one whose
+    /// sign-in was refused starts its sign-in, and one being signed in offers to stop. A provider
+    /// that keeps an account per server adds a plus button for another server and, once it has
+    /// two, a menu to switch between them.
     pub(super) fn account_card(
         &self,
         account: Account,
@@ -909,11 +915,13 @@ impl SettingsView {
             guest,
             active,
             cancel,
+            refused,
             error,
         } = account;
         let kind = music::credentials::kind(slug);
         let several = kept.len() > 1;
         let status = match (active, stored, guest) {
+            _ if refused => Some(t!("settings-provider-sign-in-again")),
             (_, true, true) => Some(t!("login-guest-title")),
             (true, ..) => Some(t!("settings-provider-current")),
             (false, true, false) => Some(t!("settings-provider-signed-in")),
@@ -945,11 +953,13 @@ impl SettingsView {
         let press: Option<Press> = match (cancel, stored, active) {
             (true, ..) => None,
             (false, true, true) if !guest => None,
-            (false, true, false) => Some(Box::new(cx.listener(move |this, _, _, cx| {
-                this.chosen = Some(slug);
-                this.session
-                    .update(cx, |session, cx| session.switch(slug, cx));
-            }))),
+            (false, true, false) if !refused => {
+                Some(Box::new(cx.listener(move |this, _, _, cx| {
+                    this.chosen = Some(slug);
+                    this.session
+                        .update(cx, |session, cx| session.switch(slug, cx));
+                })))
+            }
             (false, ..) => Some(Box::new(cx.listener(move |this, _, _, cx| {
                 this.chosen = None;
                 this.start_sign_in(slug, name, &options, web_sign_in, guest, cx);
@@ -964,7 +974,7 @@ impl SettingsView {
             stored,
             name: name.into(),
             status,
-            alert: false,
+            alert: refused,
             offer,
             press: press.filter(|_| !pending),
             error,
@@ -1156,6 +1166,34 @@ impl SettingsView {
                 cx.notify();
             }
         }
+    }
+
+    /// Opens the sign-in a toast asked for, of an account "All accounts" left out because its
+    /// sign-in was refused. Nothing happens while another sign-in is under way.
+    pub(super) fn take_asked(&mut self, cx: &mut Context<Self>) {
+        let Some(slug) = self.session.update(cx, |session, _| session.take_asked()) else {
+            return;
+        };
+        if self.session.read(cx).is_pending() {
+            return;
+        }
+        let Some(info) = self
+            .session
+            .read(cx)
+            .providers()
+            .find(|info| info.slug == slug)
+        else {
+            return;
+        };
+        self.chosen = None;
+        self.start_sign_in(
+            slug,
+            info.name,
+            &info.options,
+            info.web_sign_in,
+            info.guest,
+            cx,
+        );
     }
 
     /// Closes the dialog that is up, topmost first, the way clicking outside it does. A

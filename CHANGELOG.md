@@ -25,6 +25,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Long group names in Settings wrap onto a second line instead of running into the setting beside them.
 - In All accounts, an account that refuses to stream, such as YouTube Music asking for a sign-in, no longer stops every song. Its own songs are skipped, the ones another account holds play from there, and the other accounts keep playing.
+- All accounts tells you when an account's sign-in has expired, such as YouTube Music cookies, instead of quietly leaving its songs, search results and likes out. Sign in again from the notice and All accounts reopens with it.
 
 ## [0.51.0] - 2026-11-28
 

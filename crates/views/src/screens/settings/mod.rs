@@ -409,6 +409,7 @@ impl SettingsView {
             if this.library_picker && session.read(cx).library_slug() != this.library_account {
                 this.close_library_picker(cx);
             }
+            this.take_asked(cx);
             this.remeasure(cx);
         })
         .detach();
@@ -1977,7 +1978,9 @@ impl Render for SettingsView {
             }
             _ => None,
         };
-        if self.sign_in_running && !self.session.read(cx).is_pending() {
+        // the accounts All accounts reopens after a sign-in are not part of that sign-in
+        let signing_in = matches!(self.session.read(cx).state(), SessionState::Authorizing(_));
+        if self.sign_in_running && !signing_in {
             self.sign_in_running = false;
             self.sign_in_for = None;
         }

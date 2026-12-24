@@ -118,6 +118,9 @@ pub struct ProviderInfo {
     pub guest: bool,
     pub active: bool,
     pub pending: bool,
+    /// Whether "All accounts" left the account out because its service refused the sign-in it
+    /// kept, so it has to be signed in to again.
+    pub refused: bool,
     pub error: Option<Failure>,
 }
 
@@ -130,6 +133,13 @@ pub struct Session {
     /// The providers a restore has already given up on, so falling back never comes round to
     /// one of them again. A sign-in that lands empties it.
     passed: Vec<usize>,
+    /// The accounts "All accounts" opened without because their service refused the sign-in
+    /// they kept. Each was told about once and asks to be signed in to again. They go with the
+    /// session that left them out.
+    refused: Vec<&'static str>,
+    /// The account a toast asked to sign in to again, which the accounts page takes up and
+    /// opens the sign-in of.
+    asked: Option<&'static str>,
     error: Option<(usize, Failure)>,
     settings: Entity<AppSettings>,
     client: Option<Arc<dyn MusicApi>>,
@@ -220,6 +230,8 @@ impl Session {
             awaiting: None,
             resume: None,
             passed: Vec::new(),
+            refused: Vec::new(),
+            asked: None,
             error: None,
             settings,
             client: None,
@@ -394,7 +406,8 @@ impl Session {
 
     /// Every account slot worth showing, the accounts of one provider together and in the order
     /// they were added. A provider that keeps several accounts shows each stored one and a single
-    /// empty slot to add another, and an empty slot shows anyway while it signs in or failed to.
+    /// empty slot to add another, and an empty slot shows anyway while it signs in, failed to, or
+    /// lost the sign-in its service refused.
     pub fn providers(&self) -> impl Iterator<Item = ProviderInfo> + '_ {
         let stored: Vec<bool> = self
             .providers
@@ -421,6 +434,7 @@ impl Session {
                         .error
                         .as_ref()
                         .is_some_and(|(failed, _)| *failed == index)
+                    || self.refused.contains(&self.providers[index].slug())
             };
             let mut empty = false;
             for &index in &slots {
@@ -496,6 +510,7 @@ impl Session {
                     guest: provider.stored_guest(),
                     active: self.active == Some(index),
                     pending: self.awaiting == Some(index),
+                    refused: self.refused.contains(&provider.slug()),
                     error: match &self.error {
                         Some((failed, failure)) if *failed == index => Some(failure.clone()),
                         _ => None,
@@ -583,6 +598,7 @@ impl Session {
             self.cancel_sign_in(cx);
         }
         self.providers[index].sign_out();
+        self.refused.retain(|left| *left != slug);
         cx.notify();
     }
 
@@ -990,6 +1006,7 @@ impl Session {
             SessionState::SignedIn(profile) => self.active.map(|active| (active, profile.clone())),
             _ => None,
         };
+        let back = self.rejoins(index);
         self.error = None;
         self.awaiting = Some(index);
         self.state = SessionState::Authorizing(None);
@@ -1043,9 +1060,10 @@ impl Session {
                 this.prompt_task = None;
                 this.input = None;
                 this.window = None;
-                match authorized {
-                    Ok(session) => this.signed_in(session, index, cx),
-                    Err(error) => this.failed(&error, cx),
+                match (authorized, back) {
+                    (Ok(_), Some(all)) => this.rejoin(all, index, cx),
+                    (Ok(session), None) => this.signed_in(session, index, cx),
+                    (Err(error), _) => this.failed(&error, cx),
                 }
             })
             .ok();
@@ -1308,6 +1326,8 @@ impl Session {
         self.window_task = None;
         self.awaiting = None;
         self.resume = None;
+        // the toasts that told of them are dismissed by the sign-out this emits
+        self.refused.clear();
         self.client = None;
         self.catalog = None;
         self.playback = None;
@@ -1336,6 +1356,7 @@ impl Session {
         self.error = self.error.take().filter(|(failed, _)| *failed != index);
         self.passed.clear();
         let slug = self.providers[index].slug();
+        self.note_refused(slug, cx);
         self.keep_spares();
         self.settings.update(cx, |settings, cx| {
             settings.set_provider(slug, cx);
@@ -1351,6 +1372,86 @@ impl Session {
         self.start_heartbeat(cx);
         cx.notify();
         cx.emit(SessionEvent::SignedIn);
+    }
+
+    /// Keeps the accounts "All accounts" opened without because their sign-in was refused, and
+    /// posts a toast for each one newly left out that leads to its sign-in. Any other account
+    /// signing in clears them, since they only speak of the "All accounts" that just opened.
+    fn note_refused(&mut self, slug: &str, cx: &mut Context<Self>) {
+        if slug != music::combined::SLUG {
+            self.refused.clear();
+            return;
+        }
+        let mut refused: Vec<&'static str> = combined::refused()
+            .iter()
+            .filter_map(|left| {
+                let provider = self.providers.iter().find(|p| p.slug() == left.as_str())?;
+                Some(provider.slug())
+            })
+            .collect();
+        let session = cx.weak_entity();
+        for &left in refused.iter().filter(|left| !self.refused.contains(left)) {
+            let Some(provider) = self.providers.iter().find(|p| p.slug() == left) else {
+                continue;
+            };
+            let session = session.clone();
+            let toast = Toast::new(Outcome::Failed, "toast-account-left-out")
+                .name(combined::Combined::label(provider.as_ref()))
+                .lead("toast-sign-in", Target::ProviderSettings, move |cx| {
+                    session
+                        .update(cx, |session, cx| {
+                            session.asked = Some(left);
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .lasting();
+            Toasts::post(toast, cx);
+        }
+        for left in self.forgotten() {
+            if !refused.contains(&left) {
+                refused.push(left);
+            }
+        }
+        self.refused = refused;
+    }
+
+    /// The accounts left out whose service forgot the sign-in it refused. "All accounts" no
+    /// longer tries them, so they stay noted until the listener signs in to them.
+    fn forgotten(&self) -> Vec<&'static str> {
+        self.providers
+            .iter()
+            .filter(|provider| self.refused.contains(&provider.slug()) && !provider.stored())
+            .map(|provider| provider.slug())
+            .collect()
+    }
+
+    /// The account a toast asked to sign in to again, handed over once.
+    pub fn take_asked(&mut self) -> Option<&'static str> {
+        self.asked.take()
+    }
+
+    /// The "All accounts" slot to go back to once `index` signs in, when it is an account "All
+    /// accounts" left out and the sign-in starts from there. Asked as the sign-in starts, since
+    /// "All accounts" may reconnect before it lands.
+    fn rejoins(&self, index: usize) -> Option<usize> {
+        let (held, _) = self.resume.as_ref()?;
+        let back = self.providers[*held].slug() == music::combined::SLUG
+            && self.refused.contains(&self.providers[index].slug());
+        back.then_some(*held)
+    }
+
+    /// Opens "All accounts" again now that the account at `index` it left out is signed in to
+    /// anew, so the account joins the rest rather than taking over on its own.
+    fn rejoin(&mut self, all: usize, index: usize, cx: &mut Context<Self>) {
+        let slug = self.providers[index].slug();
+        log::info!("session: {slug} is signed in again, reopening All accounts with it");
+        self.error = self.error.take().filter(|(failed, _)| *failed != index);
+        let forgotten = self.forgotten();
+        self.release(cx);
+        self.refused = forgotten;
+        self.active = Some(all);
+        self.restore(cx);
     }
 
     fn drop_previous_session(&mut self, cx: &mut Context<Self>) {
@@ -1451,6 +1552,9 @@ impl Session {
         self.shape = session.shape;
         self.authenticated = session.authenticated;
         self.capabilities = session.capabilities;
+        if let Some(slug) = self.provider_slug() {
+            self.note_refused(slug, cx);
+        }
         log::debug!("session: reconnected");
         cx.notify();
         cx.emit(SessionEvent::Reconnected);
