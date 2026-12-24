@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use futures::future::join_all;
 use music::{
     Capabilities, Catalog, InputSource, MusicProvider, PlaybackFactory, PromptSink,
-    ProviderSession, Shape, SignIn,
+    ProviderSession, Shape, SignIn, SignInFailure, SignInProblem,
 };
 
 pub use music::combined::SLUG;
@@ -37,6 +37,10 @@ static ORDER: RwLock<Vec<String>> = RwLock::new(Vec::new());
 /// The accounts "All accounts" opened last, in the order their copies win.
 static OPENED: RwLock<Vec<String>> = RwLock::new(Vec::new());
 
+/// The accounts whose service refused the sign-in they kept the last time "All accounts" opened,
+/// so they were left out until the listener signs in to them again.
+static REFUSED: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
 /// Keeps the listener's ranking of their accounts for the next time "All accounts" opens.
 pub fn set_order(slugs: Vec<String>) {
     *ORDER.write().unwrap() = slugs;
@@ -46,6 +50,12 @@ pub fn set_order(slugs: Vec<String>) {
 /// in their order, then the rest with servers before services.
 pub fn members() -> Vec<String> {
     OPENED.read().unwrap().clone()
+}
+
+/// The accounts "All accounts" left out when it last opened because their service refused the
+/// sign-in they kept, as with cookies that expired. Each needs the listener to sign in again.
+pub fn refused() -> Vec<String> {
+    REFUSED.read().unwrap().clone()
 }
 
 pub struct Combined {
@@ -68,11 +78,28 @@ impl Combined {
             .collect()
     }
 
-    fn label(provider: &dyn MusicProvider) -> String {
+    /// What an account is called among the others: its provider's name, with the account's own
+    /// name behind it for a provider that keeps several.
+    pub fn label(provider: &dyn MusicProvider) -> String {
         match provider.keeps_several().then(|| provider.account_name()) {
             Some(Some(account)) => format!("{} ({account})", provider.name()),
             _ => provider.name().to_owned(),
         }
+    }
+}
+
+/// Whether `account`'s service refused the sign-in it kept, which only signing in again mends. A
+/// provider answers that with nothing restored while the sign-in is still kept, or with a
+/// credentials failure, after which some forget the sign-in. An account signed out while it was
+/// being opened has nothing kept and was not refused.
+fn turned_down(account: &dyn MusicProvider, restored: &Result<Option<ProviderSession>>) -> bool {
+    match restored {
+        Ok(Some(_)) => false,
+        Ok(None) => account.stored(),
+        Err(error) => matches!(
+            error.downcast_ref(),
+            Some(SignInFailure(SignInProblem::Credentials))
+        ),
     }
 }
 
@@ -129,24 +156,33 @@ impl MusicProvider for Combined {
     async fn restore(&self) -> Result<Option<ProviderSession>> {
         let accounts = self.accounts();
         if accounts.len() < 2 {
+            REFUSED.write().unwrap().clear();
             return Ok(None);
         }
-        let opened = join_all(accounts.iter().map(|account| async move {
-            match tokio::time::timeout(OPEN_WAIT, account.restore()).await {
-                Ok(Ok(Some(session))) => Some((account.clone(), session)),
-                Ok(Ok(None)) => None,
-                Ok(Err(error)) => {
-                    log::warn!("combined: {} did not open: {error:#}", account.slug());
-                    None
-                }
-                Err(_) => {
-                    log::warn!("combined: {} took too long to open", account.slug());
-                    None
-                }
-            }
-        }))
+        let restored = join_all(
+            accounts
+                .iter()
+                .map(|account| tokio::time::timeout(OPEN_WAIT, account.restore())),
+        )
         .await;
-        let mut opened: Vec<_> = opened.into_iter().flatten().collect();
+        let mut opened = Vec::new();
+        let mut refused = Vec::new();
+        for (account, restored) in accounts.into_iter().zip(restored) {
+            let slug = account.slug();
+            let Ok(restored) = restored else {
+                log::warn!("combined: {slug} took too long to open");
+                continue;
+            };
+            if turned_down(account.as_ref(), &restored) {
+                refused.push(slug.to_owned());
+            }
+            match restored {
+                Ok(Some(session)) => opened.push((account, session)),
+                Ok(None) => log::warn!("combined: {slug} has no usable sign-in, leaving it out"),
+                Err(error) => log::warn!("combined: {slug} did not open: {error:#}"),
+            }
+        }
+        *REFUSED.write().unwrap() = refused;
         if opened.is_empty() {
             bail!("none of the accounts could be opened");
         }

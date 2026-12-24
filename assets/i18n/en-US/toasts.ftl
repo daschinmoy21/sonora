@@ -80,6 +80,7 @@ toast-soloist-remove-failed = Soloist could not be removed
 toast-sign-in-to-play = { $name } only streams to a signed-in listener
 toast-restore-failed = { $name } could not sign back in, so Sonora carried on without it
 toast-session-invalidated = Your { $name } session was invalidated
+toast-account-left-out = { $name } needs you to sign in again, so All accounts opened without it
 toast-sign-in = Sign in
 toast-track-unplayable = { $name } could not be played
 toast-playback-stopped = Playback stopped after several tracks in a row could not be played

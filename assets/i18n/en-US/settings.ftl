@@ -493,6 +493,7 @@ settings-accounts = Streaming services
 settings-accounts-detail = The services this device can play from
 settings-provider-current = In use
 settings-provider-signed-in = Signed in
+settings-provider-sign-in-again = Sign in again
 settings-provider-sign-in = Sign in
 settings-provider-guest-sign-in = Guest / Sign in
 settings-provider-add-server = Add server
